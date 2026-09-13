@@ -5761,9 +5761,18 @@ async function createActionModal(preSelectedActionId = null) {
     `;
     modal.appendChild(actionSelect); 
 
+    if (currentAvailableActions.length === 0) {
+        const setupHint = document.createElement('p');
+        setupHint.id = 'bulk-action-setup-hint';
+        setupHint.textContent = 'No actions are available in the selected list. To pick another list, click Cancel, click the gear icon on the tool\'s button panel, then click the current list name and choose a list with actions. If you haven\'t created any actions yet, click the iNaturalist Metadata Tool icon in your browser toolbar (or find it in the Extensions menu) to add actions and save your configuration. Then refresh this iNaturalist page and try again.';
+        actionSelect.setAttribute('aria-describedby', setupHint.id);
+        modal.appendChild(setupHint);
+    }
+
     const descriptionArea = document.createElement('p');
     descriptionArea.id = 'action-description';
     descriptionArea.style.marginBottom = '10px';
+    descriptionArea.hidden = currentAvailableActions.length === 0;
     modal.appendChild(descriptionArea);
 
     const buttonContainerElement = document.createElement('div');

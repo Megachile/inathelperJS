@@ -989,6 +989,11 @@ function normalizeImportedButton(button, path, earlierButtons) {
         if (!isPlainObject(action)) {
             importValidationError(actionPath, 'must be an object.');
         }
+        // Older exports can contain an unused action-picker row (#71).
+        // Remove only the empty placeholder, preserving indices for validation errors.
+        if (action.type === '' && Object.keys(action).length === 1) {
+            return null;
+        }
         if (typeof action.type !== 'string' || !supportedActionTypes.has(action.type)) {
             importValidationError(`${actionPath}.type`, `unsupported action type "${String(action.type)}".`);
         }
@@ -999,7 +1004,7 @@ function normalizeImportedButton(button, path, earlierButtons) {
             return { ...action, agreeTarget: 'community' };
         }
         return { ...action };
-    });
+    }).filter(action => action !== null);
 
     for (const property of ['buttonHidden', 'configurationDisabled']) {
         if (button[property] !== undefined && typeof button[property] !== 'boolean') {

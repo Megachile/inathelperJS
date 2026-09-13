@@ -55,6 +55,44 @@ describe('Import validation (#62)', () => {
         }))).toThrow('configurationSets[0].buttons[0].actions[0].type: unsupported action type');
     });
 
+    test('removes legacy blank rows while preserving real actions and the original input (#71)', () => {
+        const actions = [
+            { type: 'observationField', fieldId: '15375', fieldName: 'Working name', fieldValue: 'Example' },
+            { type: '' },
+            { type: 'withdrawId' }
+        ];
+        const source = importFile({ actions });
+        const normalized = validateAndNormalizeImportData(source);
+        expect(normalized.configurationSets[0].buttons[0].actions).toEqual([actions[0], actions[2]]);
+        expect(source.configurationSets[0].buttons[0].actions).toEqual(actions);
+        expect(actions).toHaveLength(3);
+    });
+
+    test('also removes blank rows from legacy customButtons', () => {
+        const normalized = validateAndNormalizeImportData({
+            customButtons: [button({ actions: [{ type: '' }, { type: 'withdrawId' }] })]
+        });
+        expect(normalized.customButtons[0].actions).toEqual([{ type: 'withdrawId' }]);
+    });
+
+    test('keeps original error indices after blank rows', () => {
+        expect(() => validateAndNormalizeImportData(importFile({
+            actions: [{ type: '' }, { type: 'notReal' }]
+        }))).toThrow('configurationSets[0].buttons[0].actions[1].type');
+    });
+
+    test('still rejects buttons containing only placeholders', () => {
+        expect(() => validateAndNormalizeImportData(importFile({
+            actions: [{ type: '' }]
+        }))).toThrow('Please add at least one action');
+    });
+
+    test.each([null, {}, { type: '', fieldValue: 'Keep me' }])('does not silently discard malformed actions: %p', action => {
+        expect(() => validateAndNormalizeImportData(importFile({
+            actions: [{ type: 'withdrawId' }, action]
+        }))).toThrow('configurationSets[0].buttons[0].actions[1]');
+    });
+
     test('runs action-specific validation on imported buttons', () => {
         expect(() => validateAndNormalizeImportData(importFile({
             actions: [{ type: 'addComment', commentBody: '' }]
