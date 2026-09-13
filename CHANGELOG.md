@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [3.4.2] - 2026-09-13
 
 ### Fixed
+- Safe Mode now skips only observation fields with existing values, allowing other fields and actions on the same observation to run. Preview, results, and undo records reflect partial skips (#69).
 - Empty action lists now explain how to switch configuration sets or create actions through the extension, without also showing "No action selected" (#70).
 - Older configuration exports containing unused `{ "type": "" }` action rows can be imported again. Empty placeholders are removed while real actions remain validated (#71).
 

@@ -2344,7 +2344,9 @@ function summarizeBulkActionOutcomes(allActionResults, configuredActions) {
 
             if (summaryByActionType[actionKey]) {
                 const obsDetail = { observationId, message: result.message, reason: result.reason };
-                if (result.success) {
+                if (result.reason === 'safe_mode_skip') {
+                    summaryByActionType[actionKey].skipped.push(obsDetail);
+                } else if (result.success) {
                     if (result.noActionNeeded) { // Typically for project actions
                         summaryByActionType[actionKey].skipped.push(obsDetail);
                     } else if (result.downvotedOnly) {
@@ -2406,8 +2408,8 @@ function createDetailedActionResultsModal(summaryByActionType, actionSetName, sk
         const uniqueSkippedIds = [...new Set(skippedSafeModeObsIds)];
         contentHTML += `
             <div style="margin: 15px 0; padding: 10px; background: #fff8e1; border: 1px solid #ffecb3; border-radius: 4px;">
-                <h4>Skipped by Safe Mode (<a href="${generateObservationURL(uniqueSkippedIds)}" target="_blank" style="color: #4caf50; text-decoration: underline;">${uniqueSkippedIds.length} ${pluralize(uniqueSkippedIds.length, "observation")}</a>)</h4>
-                <p>These observations were skipped entirely because at least one 'Observation Field' action would have overwritten an existing value, and Safe Mode is ON.</p>
+                <h4>Fields skipped by Safe Mode (<a href="${generateObservationURL(uniqueSkippedIds)}" target="_blank" style="color: #4caf50; text-decoration: underline;">${uniqueSkippedIds.length} ${pluralize(uniqueSkippedIds.length, "observation")}</a>)</h4>
+                <p>Safe Mode skipped only observation fields with existing values on these observations. Other actions were still attempted.</p>
                 ${uniqueSkippedIds.length <= 15 && uniqueSkippedIds.length > 0 ? `<ul>${uniqueSkippedIds.map(id => `<li><a href="${getINatSiteBase()}/observations/${encodeURIComponent(id)}" target="_blank">${escapeHtml(id)}</a></li>`).join('')}</ul>` : ''}
             </div>`;
     }

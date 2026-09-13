@@ -3778,48 +3778,26 @@ async function executeBulkAction(selectedActionConfig, modal, isCancelledFunc) {
                 return;
             }
 
-            let observationSkippedThisIterationDueToSafeMode = false;
-            const actualOverwritesForThisObs = {}; // Stores actual overwrites for *this* observation
-
-            if (safeMode) {
-                for (const action of selectedActionConfig.actions) {
-                    if (action.type === 'observationField') {
-                        const existingValueDetails = await getFieldValueDetails(observationId, action.fieldId);
-                        if (existingValueDetails) {
-                            observationSkippedThisIterationDueToSafeMode = true;
-                            if (!skippedObservationsDueToSafeMode.includes(observationId)) {
-                                skippedObservationsDueToSafeMode.push(observationId);
-                            }
-                            // Add a "skipped by safe mode" result for this specific action on this obs
-                            // This helps the detailed modal explain why nothing happened for this OF action
-                            allActionResults.push({
-                                observationId,
-                                action: action.type,
-                                fieldId: action.fieldId,
-                                success: false,
-                                message: 'Skipped by Safe Mode due to existing value.',
-                                reason: 'safe_mode_skip'
-                            });
-                            // Important: In safe mode, if one OF would overwrite, we skip *all* actions for this obs.
-                            // However, the above push to allActionResults is for this *specific* OF action.
-                            // The overall skipping of other actions for this obs is handled by the next `if` block.
-                        }
-                    }
-                }
-                 if (observationSkippedThisIterationDueToSafeMode) {
-                    // If any OF caused a safe mode skip, we skip all actions for this observation
-                     debugLog(`Obs ${observationId} skipped entirely due to Safe Mode and existing OF values.`);
-                     processedObservations++;
-                     if (progressFill) await updateProgressBar(progressFill, (processedObservations / totalObservations) * 100);
-                     if (statusElement) statusElement.textContent = `Processing observation ${processedObservations}/${totalObservations}...`;
-                     return; // Move to the next observationId
-                 }
-            }
-
-            // If not skipped by safe mode, proceed with actions
+            const actualOverwritesForThisObs = {};
             const currentObservationResults = [];
             for (const action of selectedActionConfig.actions) {
                 try {
+                    // Safe Mode protects each field independently (#69).
+                    if (safeMode && action.type === 'observationField' &&
+                        await getFieldValueDetails(observationId, action.fieldId)) {
+                        if (!skippedObservationsDueToSafeMode.includes(observationId)) {
+                            skippedObservationsDueToSafeMode.push(observationId);
+                        }
+                        currentObservationResults.push({
+                            observationId,
+                            action: action.type,
+                            fieldId: action.fieldId,
+                            success: false,
+                            message: 'Skipped by Safe Mode due to existing value.',
+                            reason: 'safe_mode_skip'
+                        });
+                        continue;
+                    }
                     let actionResult;
                     let oldValueForOverwriteReport = null;
 
@@ -3970,10 +3948,11 @@ async function executeBulkAction(selectedActionConfig, modal, isCancelledFunc) {
 
             // Check if all actions for *this specific observation* were successful or appropriately skipped
             const allSucceededOrProjectSkippedForThisObs = currentObservationResults.every(r => 
-                r.success || (r.noActionNeeded && r.action === 'addToProject')
+                r.success || r.reason === 'safe_mode_skip' || (r.noActionNeeded && r.action === 'addToProject')
             );
 
-            if (allSucceededOrProjectSkippedForThisObs) {
+            if (allSucceededOrProjectSkippedForThisObs &&
+                currentObservationResults.some(r => r.reason !== 'safe_mode_skip')) {
                 await handleStateRestoration(
                     observationId, 
                     selectedActionConfig.actions, 
@@ -4013,6 +3992,16 @@ async function executeBulkAction(selectedActionConfig, modal, isCancelledFunc) {
             console.warn('Observations missing from preliminary undo record (had successful actions but won\'t be undoable):', missingFromPrelim);
         }
 
+        // Partially processed observations must not undo fields Safe Mode left untouched.
+        for (const result of allActionResults.filter(r => r.reason === 'safe_mode_skip')) {
+            const undoObservation = preliminaryUndoRecord.observations[result.observationId];
+            const fieldWasWritten = allActionResults.some(r => r.observationId === result.observationId &&
+                r.action === 'observationField' && r.fieldId === result.fieldId && r.success && !r.noActionNeeded);
+            if (undoObservation && !fieldWasWritten) {
+                undoObservation.undoActions = undoObservation.undoActions.filter(action =>
+                    action.type !== 'updateObservationField' || String(action.fieldId) !== String(result.fieldId));
+            }
+        }
         const finalUndoRecord = generateUndoRecord(preliminaryUndoRecord, allActionResults, overwrittenValues);
 
         const finalObsIds = Object.keys(finalUndoRecord.observations);
@@ -5221,7 +5210,7 @@ function createSafeModeToggle() {
         slider.style.transform = safeMode ? 'translateX(0)' : 'translateX(20px)';
         label.textContent = safeMode ? 'Safe Mode' : 'Overwrite Mode';
         tooltip.textContent = safeMode ? 
-            'Safe Mode: Skips observations with existing values to prevent data loss' :
+            'Safe Mode: Skips fields with existing values; other actions still run' :
             'Overwrite Mode: Allows overwriting existing values - use with caution';
     }
 
@@ -5534,7 +5523,7 @@ async function validateBulkAction(selectedAction, observationIds, getIsCancelled
             return;
         }
 
-        let wouldOverwriteInSafeMode = false;
+        const existingFieldsForSafeMode = new Map();
         const differingExistingFieldsForOverwriteMode = new Map(); // Store { fieldId: {current: X, proposed: Y} }
 
         for (const action of selectedAction.actions) {
@@ -5551,7 +5540,7 @@ async function validateBulkAction(selectedAction, observationIds, getIsCancelled
                     const proposed = results.proposedValues.get(action.fieldId); // {value, displayValue}
 
                     if (existingValueDetails) { // Field exists on observation
-                        wouldOverwriteInSafeMode = true; // For Safe Mode, any existing value is a reason to skip
+                        existingFieldsForSafeMode.set(action.fieldId, existingValueDetails.displayValue || existingValueDetails.value);
 
                         if (!safeMode) { // In Overwrite Mode, check if values actually differ
                             const currentValue = existingValueDetails.displayValue || existingValueDetails.value;
@@ -5597,22 +5586,15 @@ async function validateBulkAction(selectedAction, observationIds, getIsCancelled
         }
 
         if (safeMode) {
-            if (wouldOverwriteInSafeMode) {
-                // In Safe Mode, we need to gather all existing fields that would be part of the action
-                const existingFieldsForSkipMessage = new Map();
-                 for (const action of selectedAction.actions) {
-                    if (action.type === 'observationField') {
-                        const evd = await getFieldValueDetails(observationId, action.fieldId);
-                        if (evd) {
-                            existingFieldsForSkipMessage.set(action.fieldId, evd.displayValue || evd.value);
-                        }
-                    }
-                }
-                results.toSkip.push({ 
-                    observationId, 
-                    existingFields: Object.fromEntries(existingFieldsForSkipMessage)
+            if (existingFieldsForSafeMode.size > 0) {
+                results.toSkip.push({
+                    observationId,
+                    existingFields: Object.fromEntries(existingFieldsForSafeMode)
                 });
-            } else {
+            }
+            // An observation can have both protected fields and actions to run.
+            if (selectedAction.actions.some(action => action.type !== 'observationField' ||
+                !existingFieldsForSafeMode.has(action.fieldId))) {
                 results.toProcess.push(observationId);
             }
         } else { // Overwrite Mode
@@ -6184,7 +6166,7 @@ async function createValidationModal(validationResults, selectedAction, onConfir
             summary.innerHTML = `
                 <p><strong>Safe Mode is ON</strong></p>
                 <p>${validationResults.toProcess.length} observations will be processed</p>
-                <p>${validationResults.toSkip.length} observations will be skipped due to existing values:</p>
+                <p>${validationResults.toSkip.length} observations have existing field values. Only the fields listed below will be skipped; other actions will still run:</p>
             `;
 
             if (validationResults.toSkip.length > 0) {
