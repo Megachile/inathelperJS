@@ -14,7 +14,15 @@ function safeErrorString(error) {
 // instead of always defaulting to global iNaturalist.
 try { browserAPI.storage.local.set({ lastINatSite: window.location.origin }); } catch (e) {}
 
-browserAPI.storage.local.get(['highlightColor', 'buttonMinWidth', 'verticalButtonLayout', 'buttonContainerMaxWidth'], function(data) {
+function setButtonHeightProperty(property, value) {
+    if (Number.isFinite(value) && value > 0) {
+        document.documentElement.style.setProperty(property, value + 'px');
+    } else {
+        document.documentElement.style.removeProperty(property);
+    }
+}
+
+browserAPI.storage.local.get(['highlightColor', 'buttonMinWidth', 'buttonMinHeight', 'buttonMaxHeight', 'verticalButtonLayout', 'buttonContainerMaxWidth'], function(data) {
     const color = data.highlightColor || '#FF6600';
     document.documentElement.style.setProperty('--highlight-color', color);
 
@@ -23,16 +31,24 @@ browserAPI.storage.local.get(['highlightColor', 'buttonMinWidth', 'verticalButto
     const isVertical = data.verticalButtonLayout || false;
 
     document.documentElement.style.setProperty('--button-min-width', minWidth + 'px');
+    setButtonHeightProperty('--button-min-height', data.buttonMinHeight);
+    setButtonHeightProperty('--button-max-height', data.buttonMaxHeight);
     document.documentElement.style.setProperty('--button-container-max-width', maxWidth + 'px');
     document.documentElement.style.setProperty('--button-flex-direction', isVertical ? 'column' : 'row');
 });
 
-browserAPI.storage.onChanged.addListener(function(changes) {
+browserAPI.storage.onChanged.addListener(function(changes, area) {
+    if (area !== 'local') return;
     if (changes.highlightColor) {
         document.documentElement.style.setProperty('--highlight-color', changes.highlightColor.newValue);
     }
     if (changes.buttonMinWidth) {
         document.documentElement.style.setProperty('--button-min-width', changes.buttonMinWidth.newValue + 'px');
+    }
+    if (changes.buttonMinHeight || changes.buttonMaxHeight) {
+        if (changes.buttonMinHeight) setButtonHeightProperty('--button-min-height', changes.buttonMinHeight.newValue);
+        if (changes.buttonMaxHeight) setButtonHeightProperty('--button-max-height', changes.buttonMaxHeight.newValue);
+        applyFreeButtonPosition();
     }
     if (changes.buttonContainerMaxWidth) {
         document.documentElement.style.setProperty('--button-container-max-width', changes.buttonContainerMaxWidth.newValue + 'px');
@@ -171,7 +187,7 @@ function createShortcutList() {
         <li>Shift + V: Toggle bulk action box</li>
         <li>Alt + N: Cycle button position (resets free move/resize)</li>
         <li>Drag the ☰ handle to move buttons freely; drag the corner grip to resize</li>
-        <li>Hover the buttons and click the ⚙ gear for Sort / Edit / Set-picker controls</li>
+        <li>Tap the ⚙ gear to sort, edit the layout, or switch sets. With a mouse, hover over the buttons to show the gear.</li>
         <li>Ctrl + Shift + R: Toggle refresh</li>
         <li>Alt + H: Toggle this shortcut list</li>
         <li>Alt + S: Cycle through button sets</li>
@@ -656,10 +672,13 @@ moveGrip.id = 'button-move-grip';
 moveGrip.textContent = '☰'; // trigram / grip glyph
 moveGrip.title = 'Drag to move buttons — Alt+N snaps back to a corner';
 
-const gearButton = document.createElement('span');
+const gearButton = document.createElement('button');
+gearButton.type = 'button';
 gearButton.id = 'button-gear';
 gearButton.textContent = '⚙';
 gearButton.title = 'Sort / Edit layout / Switch set';
+gearButton.setAttribute('aria-label', gearButton.title);
+gearButton.setAttribute('aria-expanded', 'false');
 
 dragHandle.appendChild(moveGrip);
 dragHandle.appendChild(gearButton);
@@ -668,11 +687,12 @@ buttonDiv.insertBefore(dragHandle, buttonContainer);
 // Gear toggles the menu; click-away closes it.
 gearButton.addEventListener('click', function(e) {
     e.stopPropagation();
-    buttonDiv.classList.toggle('menu-open');
+    gearButton.setAttribute('aria-expanded', String(buttonDiv.classList.toggle('menu-open')));
 });
 document.addEventListener('click', function(e) {
     if (buttonDiv.classList.contains('menu-open') && !buttonDiv.contains(e.target)) {
         buttonDiv.classList.remove('menu-open');
+        gearButton.setAttribute('aria-expanded', 'false');
     }
 });
 
@@ -1603,7 +1623,14 @@ style.textContent += `
       transition: opacity 0.12s ease, color 0.12s ease, transform 0.12s ease;
   }
   #button-move-grip { cursor: move; }
-  #button-gear { cursor: pointer; }
+  #button-gear {
+      cursor: pointer;
+      border: 0;
+      padding: 0;
+      background: transparent;
+      font: inherit;
+  }
+  #button-gear:focus-visible { opacity: 1; }
   #custom-extension-wrapper:hover #button-move-grip,
   #custom-extension-wrapper:hover #button-gear,
   #custom-extension-wrapper.menu-open #button-gear {
@@ -1613,6 +1640,19 @@ style.textContent += `
   }
   #button-move-grip:hover,
   #button-gear:hover { color: #000; transform: scale(1.4); }
+  @media (pointer: coarse) {
+      #custom-extension-container {
+          --default-button-min-height: min(44px, var(--button-max-height, 44px));
+      }
+      #custom-extension-wrapper #button-gear {
+          opacity: 1;
+          color: #333;
+          min-width: 44px;
+          min-height: 44px;
+          font-size: 20px;
+          transform: none;
+      }
+  }
   #button-resize-grip {
       position: absolute;
       right: -7px;
@@ -1640,6 +1680,12 @@ style.textContent += `
         margin: 3px;
         flex-grow: 1;
         min-width: var(--button-min-width, 100px);
+    }
+    #custom-extension-container .button-ph > button {
+        box-sizing: border-box;
+        min-height: var(--button-min-height, var(--default-button-min-height, auto));
+        max-height: var(--button-max-height, none);
+        overflow: hidden;
     }
     .button-ph button:hover {
         background-color: rgba(0, 0, 0, 0.7) !important;
@@ -2843,6 +2889,7 @@ function createButton(config) {
     
     let button = document.createElement('button');
     button.innerText = config.name;
+    button.title = config.name;
     button.style.width = '100%';
     button.style.height = '100%';
     button.style.border = 'none';
@@ -3017,6 +3064,7 @@ function initializeDragAndDrop() {
             e.preventDefault();
             draggingElement = buttonWrapper;
             const rect = draggingElement.getBoundingClientRect();
+            placeholderElement.style.height = rect.height + 'px';
             dragOffsetX = e.clientX - rect.left;
             dragOffsetY = e.clientY - rect.top;
 

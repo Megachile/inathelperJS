@@ -110,6 +110,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Event Listeners for button layout settings
     document.getElementById('buttonMinWidth').addEventListener('change', saveButtonLayoutSettings);
+    document.getElementById('buttonMinHeight').addEventListener('change', saveButtonHeightSettings);
+    document.getElementById('buttonMaxHeight').addEventListener('change', saveButtonHeightSettings);
     document.getElementById('verticalButtonLayout').addEventListener('change', saveButtonLayoutSettings);
     document.getElementById('buttonContainerMaxWidth').addEventListener('change', saveButtonLayoutSettings);
 
@@ -3525,8 +3527,10 @@ browserAPI.storage.onChanged.addListener(function(changes, namespace) {
 });
 
 function loadButtonLayoutSettings() {
-    browserAPI.storage.local.get(['buttonMinWidth', 'verticalButtonLayout', 'buttonContainerMaxWidth'], function(data) {
+    browserAPI.storage.local.get(['buttonMinWidth', 'buttonMinHeight', 'buttonMaxHeight', 'verticalButtonLayout', 'buttonContainerMaxWidth'], function(data) {
         document.getElementById('buttonMinWidth').value = data.buttonMinWidth || 100;
+        document.getElementById('buttonMinHeight').value = data.buttonMinHeight ?? '';
+        document.getElementById('buttonMaxHeight').value = data.buttonMaxHeight ?? '';
         document.getElementById('verticalButtonLayout').checked = !!data.verticalButtonLayout;
         document.getElementById('buttonContainerMaxWidth').value = data.buttonContainerMaxWidth || 600;
     });
@@ -3539,6 +3543,22 @@ function saveButtonLayoutSettings() {
         buttonContainerMaxWidth: parseInt(document.getElementById('buttonContainerMaxWidth').value) || 600
     };
     browserAPI.storage.local.set(settings);
+}
+
+function saveButtonHeightSettings(event) {
+    const minimum = document.getElementById('buttonMinHeight');
+    const maximum = document.getElementById('buttonMaxHeight');
+    minimum.setCustomValidity('');
+    maximum.setCustomValidity('');
+    if (minimum.valueAsNumber > maximum.valueAsNumber) {
+        event.target.setCustomValidity('Maximum height must be at least the minimum height.');
+    }
+    if (!minimum.reportValidity() || !maximum.reportValidity()) return;
+
+    browserAPI.storage.local.set({
+        buttonMinHeight: minimum.value ? minimum.valueAsNumber : null,
+        buttonMaxHeight: maximum.value ? maximum.valueAsNumber : null
+    });
 }
 
 function loadHighlightColor() {

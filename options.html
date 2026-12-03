@@ -2,10 +2,11 @@
 <html>
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>iNaturalist Metadata Tool Configuration</title>
     <style>
    body { 
-    width: 100%; 
+    width: auto;
     max-width: 800px; 
     margin: 0 auto; 
     padding: 20px; 
@@ -647,6 +648,17 @@ button:hover {
     margin-bottom: 0;
 }
 
+.button-height-setting {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+}
+
+.button-height-setting input {
+    width: 100px;
+    margin-bottom: 0;
+}
+
 .setting-item input[type="checkbox"] {
     width: 16px;
     height: 16px;
@@ -784,6 +796,16 @@ button:hover {
                         <label for="buttonMinWidth" style="margin-bottom: 5px;">Minimum button width (px):</label>
                         <input type="number" id="buttonMinWidth" min="50" max="300" value="100" style="width: 100px; padding: 5px;">
                         <small style="color: #666; margin-top: 5px;">Default: 100px</small>
+                    </div>
+                    <div class="setting-item button-height-setting">
+                        <label for="buttonMinHeight">Minimum button height (px)</label>
+                        <input type="number" inputmode="numeric" id="buttonMinHeight" min="24" max="240" placeholder="Automatic" aria-describedby="buttonMinHeightHelp">
+                        <small id="buttonMinHeightHelp">Leave blank for automatic sizing, with a 44 px touch target on tablets.</small>
+                    </div>
+                    <div class="setting-item button-height-setting">
+                        <label for="buttonMaxHeight">Maximum button height (px)</label>
+                        <input type="number" inputmode="numeric" id="buttonMaxHeight" min="24" max="240" placeholder="No limit" aria-describedby="buttonMaxHeightHelp">
+                        <small id="buttonMaxHeightHelp">Leave blank to let long labels use as many lines as they need.</small>
                     </div>
                     <div class="setting-item" style="margin-top: 10px;">
                         <input type="checkbox" id="verticalButtonLayout">
