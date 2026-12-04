@@ -2009,10 +2009,25 @@ async function displayConfigurations() {
     }
 
     if (!currentSet.buttons || currentSet.buttons.length === 0) {
-        // debugLog('No buttons in the current set to display.');
-        // Optionally display a message
-        // container.textContent = 'This configuration set is empty.';
-        // return; // Keep this commented if you want an empty filterable list
+        const message = document.createElement('p');
+        message.textContent = 'This configuration set is empty.';
+        container.appendChild(message);
+        if (configurationSets.length > 1) {
+            const label = document.createElement('label');
+            label.textContent = 'Switch set';
+            const selector = document.createElement('select');
+            updateSetSelector(selector);
+            selector.addEventListener('change', handleOptionsPageSetSelectionChange);
+            label.appendChild(selector);
+            container.appendChild(label);
+        } else {
+            const addButton = document.createElement('button');
+            addButton.type = 'button';
+            addButton.textContent = 'Add a button';
+            addButton.addEventListener('click', () => document.getElementById('buttonName').focus());
+            container.appendChild(addButton);
+        }
+        return;
     }
 
 
@@ -2061,8 +2076,6 @@ async function displayConfigurations() {
         container.textContent = 'No configurations match your search term.';
     } else if (filteredButtons.length === 0 && currentSet.buttons && currentSet.buttons.length > 0) {
         container.textContent = 'No configurations to display (they might all be filtered out).';
-    } else if (!currentSet.buttons || currentSet.buttons.length === 0) {
-        container.textContent = 'This configuration set is empty.';
     }
 
 
@@ -2704,8 +2717,7 @@ async function viewList(listId) {
     }
 }
 
-function updateSetSelector() {
-    const selector = document.getElementById('setSelector');
+function updateSetSelector(selector = document.getElementById('setSelector')) {
     selector.innerHTML = '';
     configurationSets.forEach(set => {
         const option = document.createElement('option');
@@ -2717,8 +2729,9 @@ function updateSetSelector() {
     selector.value = optionsPageActiveSetName;
 }
 
-function handleOptionsPageSetSelectionChange() {
-    optionsPageActiveSetName = document.getElementById('setSelector').value;
+function handleOptionsPageSetSelectionChange(event) {
+    optionsPageActiveSetName = event.target.value;
+    document.getElementById('setSelector').value = optionsPageActiveSetName;
     browserAPI.storage.local.set({
         currentOptionsPageSetName: optionsPageActiveSetName // Only for this options page's UI
     });

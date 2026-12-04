@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - Switching a narrowed stack back to vertical mode keeps every action reachable. Tall stacks scroll beneath the move handle, and previously off-screen stacks return to the viewport.
 - When a set has no visible action buttons, a placeholder opens the layout controls so you can switch to another set.
+- The configuration page now shows a **Switch set** dropdown beside its empty-set message. If there is only one set, **Add a button** takes you to the button editor.
 
 ## [3.4.2] - 2026-09-13
 
