@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Switching a narrowed stack back to vertical mode keeps every action reachable. Tall stacks scroll beneath the move handle, and previously off-screen stacks return to the viewport.
+- When a set has no visible action buttons, a placeholder opens the layout controls so you can switch to another set.
 
 ## [3.4.2] - 2026-09-13
 

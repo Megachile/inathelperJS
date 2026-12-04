@@ -2821,6 +2821,7 @@ function createDynamicButtons() {
             placeholder.onclick = (event) => {
                 event.stopPropagation();
                 buttonDiv.classList.add('menu-open');
+                gearButton.setAttribute('aria-expanded', 'true');
             };
             buttonContainer.appendChild(placeholder);
         }
