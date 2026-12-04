@@ -14,7 +14,15 @@ function safeErrorString(error) {
 // instead of always defaulting to global iNaturalist.
 try { browserAPI.storage.local.set({ lastINatSite: window.location.origin }); } catch (e) {}
 
-browserAPI.storage.local.get(['highlightColor', 'buttonMinWidth', 'verticalButtonLayout', 'buttonContainerMaxWidth'], function(data) {
+function setButtonHeightProperty(property, value) {
+    if (Number.isFinite(value) && value > 0) {
+        document.documentElement.style.setProperty(property, value + 'px');
+    } else {
+        document.documentElement.style.removeProperty(property);
+    }
+}
+
+browserAPI.storage.local.get(['highlightColor', 'buttonMinWidth', 'buttonMinHeight', 'buttonMaxHeight', 'verticalButtonLayout', 'buttonContainerMaxWidth'], function(data) {
     const color = data.highlightColor || '#FF6600';
     document.documentElement.style.setProperty('--highlight-color', color);
 
@@ -23,22 +31,33 @@ browserAPI.storage.local.get(['highlightColor', 'buttonMinWidth', 'verticalButto
     const isVertical = data.verticalButtonLayout || false;
 
     document.documentElement.style.setProperty('--button-min-width', minWidth + 'px');
+    setButtonHeightProperty('--button-min-height', data.buttonMinHeight);
+    setButtonHeightProperty('--button-max-height', data.buttonMaxHeight);
     document.documentElement.style.setProperty('--button-container-max-width', maxWidth + 'px');
-    document.documentElement.style.setProperty('--button-flex-direction', isVertical ? 'column' : 'row');
+    buttonContainer.classList.toggle('vertical-layout', isVertical);
 });
 
-browserAPI.storage.onChanged.addListener(function(changes) {
+browserAPI.storage.onChanged.addListener(function(changes, area) {
+    if (area !== 'local') return;
     if (changes.highlightColor) {
         document.documentElement.style.setProperty('--highlight-color', changes.highlightColor.newValue);
     }
     if (changes.buttonMinWidth) {
-        document.documentElement.style.setProperty('--button-min-width', changes.buttonMinWidth.newValue + 'px');
+        document.documentElement.style.setProperty('--button-min-width', (changes.buttonMinWidth.newValue ?? 100) + 'px');
+    }
+    if (changes.buttonMinHeight || changes.buttonMaxHeight) {
+        if (changes.buttonMinHeight) setButtonHeightProperty('--button-min-height', changes.buttonMinHeight.newValue);
+        if (changes.buttonMaxHeight) setButtonHeightProperty('--button-max-height', changes.buttonMaxHeight.newValue);
     }
     if (changes.buttonContainerMaxWidth) {
-        document.documentElement.style.setProperty('--button-container-max-width', changes.buttonContainerMaxWidth.newValue + 'px');
+        document.documentElement.style.setProperty('--button-container-max-width', (changes.buttonContainerMaxWidth.newValue ?? 600) + 'px');
     }
     if (changes.verticalButtonLayout) {
-        document.documentElement.style.setProperty('--button-flex-direction', changes.verticalButtonLayout.newValue ? 'column' : 'row');
+        buttonContainer.classList.toggle('vertical-layout', !!changes.verticalButtonLayout.newValue);
+    }
+    if (changes.buttonFreeSize) {
+        freeButtonSize = changes.buttonFreeSize.newValue;
+        applyFreeButtonSize();
     }
 });
 let buttonPosition = 'bottom-right'; // Default position
@@ -171,7 +190,7 @@ function createShortcutList() {
         <li>Shift + V: Toggle bulk action box</li>
         <li>Alt + N: Cycle button position (resets free move/resize)</li>
         <li>Drag the ☰ handle to move buttons freely; drag the corner grip to resize</li>
-        <li>Hover the buttons and click the ⚙ gear for Sort / Edit / Set-picker controls</li>
+        <li>Tap the ⚙ gear to sort, edit the layout, or switch sets. With a mouse, hover over the buttons to show the gear.</li>
         <li>Ctrl + Shift + R: Toggle refresh</li>
         <li>Alt + H: Toggle this shortcut list</li>
         <li>Alt + S: Cycle through button sets</li>
@@ -628,7 +647,7 @@ function animateButton(button) {
 let buttonDiv = document.createElement('div');
 buttonDiv.id = 'custom-extension-wrapper';
 buttonDiv.style.position = 'fixed';
-buttonDiv.style.zIndex = '10000';
+buttonDiv.style.zIndex = '10001'; // Keep the move grip and buttons above the bulk panel and ID display when they overlap.
 
 const buttonContainer = document.createElement('div');
 buttonContainer.id = 'custom-extension-container';
@@ -656,10 +675,13 @@ moveGrip.id = 'button-move-grip';
 moveGrip.textContent = '☰'; // trigram / grip glyph
 moveGrip.title = 'Drag to move buttons — Alt+N snaps back to a corner';
 
-const gearButton = document.createElement('span');
+const gearButton = document.createElement('button');
+gearButton.type = 'button';
 gearButton.id = 'button-gear';
 gearButton.textContent = '⚙';
 gearButton.title = 'Sort / Edit layout / Switch set';
+gearButton.setAttribute('aria-label', gearButton.title);
+gearButton.setAttribute('aria-expanded', 'false');
 
 dragHandle.appendChild(moveGrip);
 dragHandle.appendChild(gearButton);
@@ -668,11 +690,12 @@ buttonDiv.insertBefore(dragHandle, buttonContainer);
 // Gear toggles the menu; click-away closes it.
 gearButton.addEventListener('click', function(e) {
     e.stopPropagation();
-    buttonDiv.classList.toggle('menu-open');
+    gearButton.setAttribute('aria-expanded', String(buttonDiv.classList.toggle('menu-open')));
 });
 document.addEventListener('click', function(e) {
     if (buttonDiv.classList.contains('menu-open') && !buttonDiv.contains(e.target)) {
         buttonDiv.classList.remove('menu-open');
+        gearButton.setAttribute('aria-expanded', 'false');
     }
 });
 
@@ -754,28 +777,21 @@ function applyFreeButtonPosition() {
 }
 
 function applyFreeButtonSize() {
-    if (!freeButtonSize) return;
-    buttonContainer.style.maxWidth = 'none';
-    buttonContainer.style.width = freeButtonSize.width + 'px';
-    // min-height (not a hard height) so taller content always stays inside the
-    // box — otherwise overflow spills out and the toolbar/grip, which anchor to
-    // the box edge, end up in the middle of the buttons.
-    buttonContainer.style.minHeight = freeButtonSize.height + 'px';
+    buttonContainer.style.setProperty('--stack-width', freeButtonSize ? freeButtonSize.width + 'px' : '');
+    buttonContainer.style.setProperty('--stack-min-height', freeButtonSize ? freeButtonSize.height + 'px' : '');
 }
 
 function resetFreeButtonLayout() {
     freeButtonPosition = null;
     freeButtonSize = null;
-    buttonContainer.style.maxWidth = '';
-    buttonContainer.style.width = '';
-    buttonContainer.style.minHeight = '';
+    applyFreeButtonSize();
     browserAPI.storage.local.remove(['buttonFreePosition', 'buttonFreeSize']);
 }
 
 // Drag-to-move
 let isButtonDragging = false, clusterDragOffsetX = 0, clusterDragOffsetY = 0;
 function onButtonDragMove(e) {
-    if (!isButtonDragging) return;
+    if (!isButtonDragging || !e.isPrimary) return;
     const pos = clampButtonToViewport(e.clientX - clusterDragOffsetX, e.clientY - clusterDragOffsetY);
     buttonDiv.style.top = pos.top + 'px';
     buttonDiv.style.left = pos.left + 'px';
@@ -783,63 +799,69 @@ function onButtonDragMove(e) {
     buttonDiv.style.bottom = 'auto';
     alignSortContainerToCluster();
 }
-function onButtonDragEnd() {
-    if (!isButtonDragging) return;
+function onButtonDragEnd(e) {
+    if (!isButtonDragging || !e.isPrimary) return;
     isButtonDragging = false;
-    document.removeEventListener('mousemove', onButtonDragMove);
-    document.removeEventListener('mouseup', onButtonDragEnd);
     const rect = buttonDiv.getBoundingClientRect();
     freeButtonPosition = { left: rect.left, top: rect.top };
     browserAPI.storage.local.set({ buttonFreePosition: freeButtonPosition });
 }
 // Only the move grip starts a drag (so clicking the gear doesn't move things).
-moveGrip.addEventListener('mousedown', function(e) {
+moveGrip.addEventListener('pointerdown', function(e) {
+    if (!e.isPrimary || e.button !== 0) return;
+    moveGrip.setPointerCapture(e.pointerId);
     isButtonDragging = true;
     const rect = buttonDiv.getBoundingClientRect();
     clusterDragOffsetX = e.clientX - rect.left;
     clusterDragOffsetY = e.clientY - rect.top;
     e.preventDefault();
-    document.addEventListener('mousemove', onButtonDragMove);
-    document.addEventListener('mouseup', onButtonDragEnd);
 });
+moveGrip.addEventListener('pointermove', onButtonDragMove);
+moveGrip.addEventListener('lostpointercapture', onButtonDragEnd);
 
 // Drag-to-resize
 let isButtonResizing = false, resizeStartX = 0, resizeStartY = 0, resizeStartW = 0, resizeStartH = 0;
 function onButtonResizeMove(e) {
-    if (!isButtonResizing) return;
+    if (!isButtonResizing || !e.isPrimary) return;
     const w = Math.max(80, resizeStartW + (e.clientX - resizeStartX));
     const h = Math.max(28, resizeStartH + (e.clientY - resizeStartY));
-    buttonContainer.style.width = w + 'px';
-    buttonContainer.style.minHeight = h + 'px';
+    freeButtonSize = { width: w, height: h };
+    applyFreeButtonSize();
 }
-function onButtonResizeEnd() {
-    if (!isButtonResizing) return;
+function onButtonResizeEnd(e) {
+    if (!isButtonResizing || !e.isPrimary) return;
     isButtonResizing = false;
-    document.removeEventListener('mousemove', onButtonResizeMove);
-    document.removeEventListener('mouseup', onButtonResizeEnd);
-    freeButtonSize = {
-        width: buttonContainer.offsetWidth,
-        height: parseInt(buttonContainer.style.minHeight, 10) || buttonContainer.offsetHeight
-    };
-    browserAPI.storage.local.set({ buttonFreeSize: freeButtonSize });
+    if (freeButtonSize) browserAPI.storage.local.set({ buttonFreeSize: freeButtonSize });
 }
-resizeGrip.addEventListener('mousedown', function(e) {
+resizeGrip.addEventListener('pointerdown', function(e) {
+    if (!e.isPrimary || e.button !== 0) return;
+    resizeGrip.setPointerCapture(e.pointerId);
     isButtonResizing = true;
     resizeStartX = e.clientX;
     resizeStartY = e.clientY;
     resizeStartW = buttonContainer.offsetWidth;
     resizeStartH = buttonContainer.offsetHeight;
-    buttonContainer.style.maxWidth = 'none';
     e.preventDefault();
     e.stopPropagation();
-    document.addEventListener('mousemove', onButtonResizeMove);
-    document.addEventListener('mouseup', onButtonResizeEnd);
 });
+resizeGrip.addEventListener('pointermove', onButtonResizeMove);
+resizeGrip.addEventListener('lostpointercapture', onButtonResizeEnd);
 
-// Keep the cluster on-screen if the viewport shrinks.
-window.addEventListener('resize', function() {
-    if (freeButtonPosition) applyFreeButtonPosition();
-});
+// Keep the control strip outside the scrolling area. Reserve space for the
+// sort menu, which opens above or below the stack, and both 10px corner insets.
+function fitButtonStack() {
+    if (!buttonDiv.getClientRects().length) return;
+    const toolbar = document.getElementById('sort-buttons-container');
+    const availableHeight = Math.max(1, viewportH() - 20 - dragHandle.offsetHeight - (toolbar?.offsetHeight || 0));
+    buttonContainer.style.setProperty('--stack-available-height', availableHeight + 'px');
+    buttonContainer.style.setProperty('--stack-available-width', Math.max(1, viewportW() - 20) + 'px');
+    // Leave tooltips free to overhang a stack that fits.
+    buttonContainer.classList.toggle('scrollable', buttonContainer.offsetHeight >= availableHeight);
+    if (!isButtonDragging) applyFreeButtonPosition();
+}
+const stackResizeObserver = new ResizeObserver(fitButtonStack);
+stackResizeObserver.observe(buttonDiv);
+window.addEventListener('resize', fitButtonStack);
 
 // Restore any saved free layout.
 browserAPI.storage.local.get(['buttonFreePosition', 'buttonFreeSize'], function(data) {
@@ -1575,13 +1597,26 @@ style.textContent += `
   #bulk-ui-wrapper.dragging {
       opacity: 0.85;
   }
+  #custom-extension-wrapper { width: max-content; }
   #custom-extension-container {
       display: flex;
-      flex-direction: var(--button-flex-direction, row);
       flex-wrap: wrap;
       align-content: flex-start;
       gap: 5px;
-      max-width: var(--button-container-max-width, 600px);
+      width: var(--stack-width, auto);
+      max-width: min(var(--stack-width, var(--button-container-max-width, 600px)), var(--stack-available-width, calc(100vw - 20px)));
+      min-height: min(var(--stack-min-height, 0px), var(--stack-available-height, 100vh));
+      max-height: var(--stack-available-height, 100vh);
+  }
+  #custom-extension-container.vertical-layout {
+      flex-flow: column nowrap;
+  }
+  #custom-extension-container.vertical-layout .button-ph {
+      flex-shrink: 0;
+  }
+  #custom-extension-container.scrollable {
+      overflow: auto;
+      overscroll-behavior: contain;
   }
   #button-drag-handle {
       display: flex;
@@ -1603,9 +1638,18 @@ style.textContent += `
       transition: opacity 0.12s ease, color 0.12s ease, transform 0.12s ease;
   }
   #button-move-grip { cursor: move; }
-  #button-gear { cursor: pointer; }
+  #button-move-grip, #button-resize-grip { touch-action: none; }
+  #button-gear {
+      cursor: pointer;
+      border: 0;
+      padding: 0;
+      background: transparent;
+      font: inherit;
+  }
+  #button-gear:focus-visible { opacity: 1; }
   #custom-extension-wrapper:hover #button-move-grip,
   #custom-extension-wrapper:hover #button-gear,
+  #custom-extension-wrapper.empty-set #button-gear,
   #custom-extension-wrapper.menu-open #button-gear {
       opacity: 1;
       color: #333;
@@ -1613,6 +1657,28 @@ style.textContent += `
   }
   #button-move-grip:hover,
   #button-gear:hover { color: #000; transform: scale(1.4); }
+  @media (pointer: coarse) {
+      #custom-extension-container {
+          --default-button-min-height: min(44px, var(--button-max-height, 44px));
+      }
+      #custom-extension-wrapper #button-move-grip,
+      #custom-extension-wrapper #button-gear {
+          display: inline-grid;
+          place-items: center;
+          opacity: 1;
+          color: #333;
+          min-width: 44px;
+          min-height: 44px;
+          font-size: 20px;
+          transform: none;
+      }
+      #custom-extension-wrapper #button-resize-grip {
+          opacity: 0.65;
+          pointer-events: auto;
+          width: 24px;
+          height: 24px;
+      }
+  }
   #button-resize-grip {
       position: absolute;
       right: -7px;
@@ -1639,7 +1705,13 @@ style.textContent += `
         position: relative;
         margin: 3px;
         flex-grow: 1;
-        min-width: var(--button-min-width, 100px);
+        min-width: min(var(--button-min-width, 100px), calc(100% - 6px));
+    }
+    #custom-extension-container .button-ph > button {
+        box-sizing: border-box;
+        min-height: var(--button-min-height, var(--default-button-min-height, auto));
+        max-height: var(--button-max-height, none);
+        overflow: hidden;
     }
     .button-ph button:hover {
         background-color: rgba(0, 0, 0, 0.7) !important;
@@ -2570,12 +2642,14 @@ function createDynamicButtons() {
         // Remove any existing sort button container
         const existingSortContainer = document.getElementById('sort-buttons-container');
         if (existingSortContainer) {
+            stackResizeObserver.unobserve(existingSortContainer);
             existingSortContainer.remove();
         }
 
         // Create sort button container
         const sortButtonContainer = document.createElement('div');
         sortButtonContainer.id = 'sort-buttons-container';
+        stackResizeObserver.observe(sortButtonContainer);
         sortButtonContainer.style.cssText = `
             z-index: 10002;
             display: flex;
@@ -2735,6 +2809,23 @@ function createDynamicButtons() {
             }
         });
 
+        const hasVisibleButtons = orderedButtons.some(config =>
+            config && !config.configurationDisabled && !config.buttonHidden);
+        buttonDiv.classList.toggle('empty-set', !hasVisibleButtons);
+        if (!hasVisibleButtons) {
+            const placeholder = document.createElement('button');
+            placeholder.type = 'button';
+            placeholder.id = 'empty-set-placeholder';
+            placeholder.textContent = `No visible actions in "${currentSetName}". Click here or the gear to switch lists.`;
+            placeholder.style.cssText = 'max-width: 280px; padding: 10px; border: 1px dashed #999; border-radius: 5px; background: #fff; color: #444; font-size: 13px; white-space: normal; cursor: pointer;';
+            placeholder.onclick = (event) => {
+                event.stopPropagation();
+                buttonDiv.classList.add('menu-open');
+                gearButton.setAttribute('aria-expanded', 'true');
+            };
+            buttonContainer.appendChild(placeholder);
+        }
+
         initializeDragAndDrop();
         updatePositions();
     }
@@ -2843,6 +2934,7 @@ function createButton(config) {
     
     let button = document.createElement('button');
     button.innerText = config.name;
+    button.title = config.name;
     button.style.width = '100%';
     button.style.height = '100%';
     button.style.border = 'none';
@@ -3017,6 +3109,7 @@ function initializeDragAndDrop() {
             e.preventDefault();
             draggingElement = buttonWrapper;
             const rect = draggingElement.getBoundingClientRect();
+            placeholderElement.style.height = rect.height + 'px';
             dragOffsetX = e.clientX - rect.left;
             dragOffsetY = e.clientY - rect.top;
 

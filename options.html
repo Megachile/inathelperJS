@@ -2,10 +2,11 @@
 <html>
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>iNaturalist Metadata Tool Configuration</title>
     <style>
    body { 
-    width: 100%; 
+    width: auto;
     max-width: 800px; 
     margin: 0 auto; 
     padding: 20px; 
@@ -41,6 +42,12 @@ button {
 
 button:hover { 
     background-color: #45a049; 
+}
+
+#resetButtonDimensions:disabled {
+    background-color: #ddd;
+    color: #555;
+    cursor: default;
 }
 
 /* Add Action button - change to blue to differentiate */
@@ -647,6 +654,17 @@ button:hover {
     margin-bottom: 0;
 }
 
+.button-height-setting {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 5px;
+}
+
+.button-height-setting input {
+    width: 100px;
+    margin-bottom: 0;
+}
+
 .setting-item input[type="checkbox"] {
     width: 16px;
     height: 16px;
@@ -785,6 +803,16 @@ button:hover {
                         <input type="number" id="buttonMinWidth" min="50" max="300" value="100" style="width: 100px; padding: 5px;">
                         <small style="color: #666; margin-top: 5px;">Default: 100px</small>
                     </div>
+                    <div class="setting-item button-height-setting">
+                        <label for="buttonMinHeight">Minimum button height (px)</label>
+                        <input type="number" inputmode="numeric" id="buttonMinHeight" min="24" max="240" placeholder="Automatic" aria-describedby="buttonMinHeightHelp">
+                        <small id="buttonMinHeightHelp">Leave blank for automatic sizing, with a 44 px touch target on tablets.</small>
+                    </div>
+                    <div class="setting-item button-height-setting">
+                        <label for="buttonMaxHeight">Maximum button height (px)</label>
+                        <input type="number" inputmode="numeric" id="buttonMaxHeight" min="24" max="240" placeholder="No limit" aria-describedby="buttonMaxHeightHelp">
+                        <small id="buttonMaxHeightHelp">Leave blank to let long labels use as many lines as they need.</small>
+                    </div>
                     <div class="setting-item" style="margin-top: 10px;">
                         <input type="checkbox" id="verticalButtonLayout">
                         <label for="verticalButtonLayout">Use vertical button layout</label>
@@ -794,6 +822,7 @@ button:hover {
                         <input type="number" id="buttonContainerMaxWidth" min="200" max="1000" value="600" style="width: 100px; padding: 5px;">
                         <small style="color: #666; margin-top: 5px;">Default: 600px</small>
                     </div>
+                    <button type="button" id="resetButtonDimensions" disabled>Restore default widths and heights</button>
                 </div>
             </div>
             <div class="hardcoded-shortcuts">

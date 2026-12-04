@@ -5,6 +5,14 @@ let searchTerm = '';
 let observationFieldMap = {};
 let configurationSets = [];
 let optionsPageActiveSetName = ''; // Name of the set selected in the Options Page UI
+const buttonDimensionDefaults = {
+    buttonMinWidth: 100,
+    buttonContainerMaxWidth: 600,
+    buttonMinHeight: null,
+    buttonMaxHeight: null,
+    buttonFreeSize: null
+};
+const buttonDimensionKeys = Object.keys(buttonDimensionDefaults);
 
 const iNatSingleKeyPresses = [
     'x', 'r', 'c', 'a', 'i', 'f', 'z', 'space', 'left', 'right', 'up', 'down', '?',
@@ -110,8 +118,15 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Event Listeners for button layout settings
     document.getElementById('buttonMinWidth').addEventListener('change', saveButtonLayoutSettings);
+    document.getElementById('buttonMinHeight').addEventListener('change', saveButtonHeightSettings);
+    document.getElementById('buttonMaxHeight').addEventListener('change', saveButtonHeightSettings);
     document.getElementById('verticalButtonLayout').addEventListener('change', saveButtonLayoutSettings);
     document.getElementById('buttonContainerMaxWidth').addEventListener('change', saveButtonLayoutSettings);
+    document.getElementById('resetButtonDimensions').addEventListener('click', () => {
+        browserAPI.storage.local.remove(buttonDimensionKeys, loadButtonLayoutSettings);
+        document.getElementById('buttonMinHeight').setCustomValidity('');
+        document.getElementById('buttonMaxHeight').setCustomValidity('');
+    });
 
     // Event Listeners for custom list management
     const createListButton = document.getElementById('createList');
@@ -1994,10 +2009,25 @@ async function displayConfigurations() {
     }
 
     if (!currentSet.buttons || currentSet.buttons.length === 0) {
-        // debugLog('No buttons in the current set to display.');
-        // Optionally display a message
-        // container.textContent = 'This configuration set is empty.';
-        // return; // Keep this commented if you want an empty filterable list
+        const message = document.createElement('p');
+        message.textContent = 'This configuration set is empty.';
+        container.appendChild(message);
+        if (configurationSets.length > 1) {
+            const label = document.createElement('label');
+            label.textContent = 'Switch set';
+            const selector = document.createElement('select');
+            updateSetSelector(selector);
+            selector.addEventListener('change', handleOptionsPageSetSelectionChange);
+            label.appendChild(selector);
+            container.appendChild(label);
+        } else {
+            const addButton = document.createElement('button');
+            addButton.type = 'button';
+            addButton.textContent = 'Add a button';
+            addButton.addEventListener('click', () => document.getElementById('buttonName').focus());
+            container.appendChild(addButton);
+        }
+        return;
     }
 
 
@@ -2046,8 +2076,6 @@ async function displayConfigurations() {
         container.textContent = 'No configurations match your search term.';
     } else if (filteredButtons.length === 0 && currentSet.buttons && currentSet.buttons.length > 0) {
         container.textContent = 'No configurations to display (they might all be filtered out).';
-    } else if (!currentSet.buttons || currentSet.buttons.length === 0) {
-        container.textContent = 'This configuration set is empty.';
     }
 
 
@@ -2344,6 +2372,10 @@ function populateFieldDatalist() {
 function handleStorageChangeForOptionsPage(changes, areaName) { // Was handleStorageChangesForOptionsPage
     if (areaName === 'local') {
         let needsFullDisplayRefresh = false; // Renamed from needsDisplayRefresh for clarity
+
+        if (buttonDimensionKeys.some(key => key in changes)) {
+            browserAPI.storage.local.get(buttonDimensionKeys, updateDimensionResetButton);
+        }
 
         if (changes.configurationSets) {
             debugLog("options.js (storage.onChanged): configurationSets changed.");
@@ -2685,8 +2717,7 @@ async function viewList(listId) {
     }
 }
 
-function updateSetSelector() {
-    const selector = document.getElementById('setSelector');
+function updateSetSelector(selector = document.getElementById('setSelector')) {
     selector.innerHTML = '';
     configurationSets.forEach(set => {
         const option = document.createElement('option');
@@ -2698,8 +2729,9 @@ function updateSetSelector() {
     selector.value = optionsPageActiveSetName;
 }
 
-function handleOptionsPageSetSelectionChange() {
-    optionsPageActiveSetName = document.getElementById('setSelector').value;
+function handleOptionsPageSetSelectionChange(event) {
+    optionsPageActiveSetName = event.target.value;
+    document.getElementById('setSelector').value = optionsPageActiveSetName;
     browserAPI.storage.local.set({
         currentOptionsPageSetName: optionsPageActiveSetName // Only for this options page's UI
     });
@@ -3524,21 +3556,46 @@ browserAPI.storage.onChanged.addListener(function(changes, namespace) {
     if (box) box.checked = !!changes.bulkUiHidden.newValue;
 });
 
+function updateDimensionResetButton(settings) {
+    document.getElementById('resetButtonDimensions').disabled = buttonDimensionKeys.every(key =>
+        (settings[key] ?? buttonDimensionDefaults[key]) === buttonDimensionDefaults[key]
+    );
+}
+
 function loadButtonLayoutSettings() {
-    browserAPI.storage.local.get(['buttonMinWidth', 'verticalButtonLayout', 'buttonContainerMaxWidth'], function(data) {
-        document.getElementById('buttonMinWidth').value = data.buttonMinWidth || 100;
+    browserAPI.storage.local.get([...buttonDimensionKeys, 'verticalButtonLayout'], function(data) {
+        document.getElementById('buttonMinWidth').value = data.buttonMinWidth ?? buttonDimensionDefaults.buttonMinWidth;
+        document.getElementById('buttonMinHeight').value = data.buttonMinHeight ?? '';
+        document.getElementById('buttonMaxHeight').value = data.buttonMaxHeight ?? '';
         document.getElementById('verticalButtonLayout').checked = !!data.verticalButtonLayout;
-        document.getElementById('buttonContainerMaxWidth').value = data.buttonContainerMaxWidth || 600;
+        document.getElementById('buttonContainerMaxWidth').value = data.buttonContainerMaxWidth ?? buttonDimensionDefaults.buttonContainerMaxWidth;
+        updateDimensionResetButton(data);
     });
 }
 
 function saveButtonLayoutSettings() {
     const settings = {
-        buttonMinWidth: parseInt(document.getElementById('buttonMinWidth').value) || 100,
+        buttonMinWidth: parseInt(document.getElementById('buttonMinWidth').value) || buttonDimensionDefaults.buttonMinWidth,
         verticalButtonLayout: document.getElementById('verticalButtonLayout').checked,
-        buttonContainerMaxWidth: parseInt(document.getElementById('buttonContainerMaxWidth').value) || 600
+        buttonContainerMaxWidth: parseInt(document.getElementById('buttonContainerMaxWidth').value) || buttonDimensionDefaults.buttonContainerMaxWidth
     };
     browserAPI.storage.local.set(settings);
+}
+
+function saveButtonHeightSettings(event) {
+    const minimum = document.getElementById('buttonMinHeight');
+    const maximum = document.getElementById('buttonMaxHeight');
+    minimum.setCustomValidity('');
+    maximum.setCustomValidity('');
+    if (minimum.valueAsNumber > maximum.valueAsNumber) {
+        event.target.setCustomValidity('Maximum height must be at least the minimum height.');
+    }
+    if (!minimum.reportValidity() || !maximum.reportValidity()) return;
+
+    browserAPI.storage.local.set({
+        buttonMinHeight: minimum.value ? minimum.valueAsNumber : null,
+        buttonMaxHeight: maximum.value ? maximum.valueAsNumber : null
+    });
 }
 
 function loadHighlightColor() {

@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.4.3] - 2026-12-03
+
+### Added
+- Set minimum and maximum action button heights under **Advanced Settings → Button Layout**. On touchscreens, buttons default to a 44 px minimum, and the move, resize, and layout controls are visible without hovering (#75).
+- **Restore default widths and heights** clears button size settings and manual stack resizing. It preserves the stack position and orientation and is disabled when the sizes are already at their defaults.
+
+### Fixed
+- Switching a narrowed stack back to vertical mode keeps every action reachable. Tall stacks scroll beneath the move handle, and previously off-screen stacks return to the viewport.
+- When a set has no visible action buttons, a placeholder opens the layout controls so you can switch to another set.
+- The configuration page now shows a **Switch set** dropdown beside its empty-set message. If there is only one set, **Add a button** takes you to the button editor.
+
 ## [3.4.2] - 2026-09-13
 
 ### Fixed
