@@ -44,6 +44,12 @@ button:hover {
     background-color: #45a049; 
 }
 
+#resetButtonDimensions:disabled {
+    background-color: #ddd;
+    color: #555;
+    cursor: default;
+}
+
 /* Add Action button - change to blue to differentiate */
 #addActionButton {
     background-color: #2196F3; /* Blue */
@@ -816,7 +822,7 @@ button:hover {
                         <input type="number" id="buttonContainerMaxWidth" min="200" max="1000" value="600" style="width: 100px; padding: 5px;">
                         <small style="color: #666; margin-top: 5px;">Default: 600px</small>
                     </div>
-                    <button type="button" id="resetButtonDimensions">Restore default widths and heights</button>
+                    <button type="button" id="resetButtonDimensions" disabled>Restore default widths and heights</button>
                 </div>
             </div>
             <div class="hardcoded-shortcuts">
