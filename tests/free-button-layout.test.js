@@ -39,7 +39,9 @@ describe('Free button positioning & resizing (issue #54)', () => {
     test('position is clamped into the viewport (on apply and on window resize)', () => {
         expect(contentSource).toMatch(/function clampButtonToViewport/);
         expect(contentSource).toMatch(/viewportW\(\) - o\.width/);
-        expect(contentSource).toMatch(/window\.addEventListener\('resize', function\(\) \{\s*if \(freeButtonPosition\) applyFreeButtonPosition\(\);/);
+        expect(contentSource).toContain("window.addEventListener('resize', fitButtonStack)");
+        expect(contentSource).toContain('new ResizeObserver(fitButtonStack)');
+        expect(contentSource).toContain('stackResizeObserver.observe(buttonDiv)');
     });
 
     test('clamp excludes the scrollbar gutter (documentElement.clientWidth, not innerWidth)', () => {
@@ -73,8 +75,8 @@ describe('Free button positioning & resizing (issue #54)', () => {
         expect(contentSource).toMatch(/function onButtonDragMove[\s\S]*?alignSortContainerToCluster\(\);/);
     });
 
-    test('resize overrides the max-width cap so the cluster can grow', () => {
-        expect(contentSource).toMatch(/buttonContainer\.style\.maxWidth = 'none'/);
+    test('manual width overrides the configured width within the viewport', () => {
+        expect(contentSource).toContain('max-width: min(var(--stack-width, var(--button-container-max-width, 600px)), var(--stack-available-width');
     });
 
     test('Alt+N (cycleButtonPosition) resets the free layout as an escape hatch', () => {
@@ -119,17 +121,24 @@ describe('Free button positioning & resizing (issue #54)', () => {
 
     test('only the move grip starts a drag (gear clicks do not move the cluster)', () => {
         expect(contentSource).toMatch(/id = 'button-move-grip'/);
-        expect(contentSource).toMatch(/moveGrip\.addEventListener\('mousedown'/);
+        expect(contentSource).toMatch(/moveGrip\.addEventListener\('pointerdown'/);
     });
 
     test('resize uses min-height (not a hard height) so content never spills out', () => {
         // Fixes the "toolbar lands in the middle of the buttons" bug: a hard
         // height with overflow:visible let buttons spill past the box edge.
-        expect(contentSource).toMatch(/buttonContainer\.style\.minHeight = h \+ 'px'/);
-        expect(contentSource).toMatch(/buttonContainer\.style\.minHeight = freeButtonSize\.height \+ 'px'/);
+        expect(contentSource).toContain("freeButtonSize.height + 'px'");
+        expect(contentSource).toContain('min-height: min(var(--stack-min-height, 0px), var(--stack-available-height, 100vh))');
         expect(contentSource).not.toMatch(/buttonContainer\.style\.height = h \+ 'px'/);
         // align-content keeps wrapped rows top-packed when min-height adds slack.
         expect(contentSource).toMatch(/align-content: flex-start/);
+    });
+
+    test('vertical stacks keep one column and scroll below the move handle', () => {
+        expect(contentSource).toMatch(/#custom-extension-container\.vertical-layout \{\s*flex-flow: column nowrap;/);
+        expect(contentSource).toMatch(/#custom-extension-container\.vertical-layout \.button-ph \{\s*flex-shrink: 0;/);
+        expect(contentSource).toMatch(/#custom-extension-container\.scrollable \{\s*overflow: auto;/);
+        expect(contentSource).toContain("buttonContainer.classList.toggle('vertical-layout', !!changes.verticalButtonLayout.newValue)");
     });
 
     test('resize grip is offset off the corner and also hover-revealed', () => {

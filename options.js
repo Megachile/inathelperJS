@@ -114,6 +114,11 @@ document.addEventListener('DOMContentLoaded', function() {
     document.getElementById('buttonMaxHeight').addEventListener('change', saveButtonHeightSettings);
     document.getElementById('verticalButtonLayout').addEventListener('change', saveButtonLayoutSettings);
     document.getElementById('buttonContainerMaxWidth').addEventListener('change', saveButtonLayoutSettings);
+    document.getElementById('resetButtonDimensions').addEventListener('click', () => {
+        browserAPI.storage.local.remove(['buttonMinWidth', 'buttonContainerMaxWidth', 'buttonMinHeight', 'buttonMaxHeight', 'buttonFreeSize'], loadButtonLayoutSettings);
+        document.getElementById('buttonMinHeight').setCustomValidity('');
+        document.getElementById('buttonMaxHeight').setCustomValidity('');
+    });
 
     // Event Listeners for custom list management
     const createListButton = document.getElementById('createList');
