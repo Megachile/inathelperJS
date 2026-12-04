@@ -1649,6 +1649,7 @@ style.textContent += `
   #button-gear:focus-visible { opacity: 1; }
   #custom-extension-wrapper:hover #button-move-grip,
   #custom-extension-wrapper:hover #button-gear,
+  #custom-extension-wrapper.empty-set #button-gear,
   #custom-extension-wrapper.menu-open #button-gear {
       opacity: 1;
       color: #333;
@@ -2807,6 +2808,22 @@ function createDynamicButtons() {
                 createButton(config);
             }
         });
+
+        const hasVisibleButtons = orderedButtons.some(config =>
+            config && !config.configurationDisabled && !config.buttonHidden);
+        buttonDiv.classList.toggle('empty-set', !hasVisibleButtons);
+        if (!hasVisibleButtons) {
+            const placeholder = document.createElement('button');
+            placeholder.type = 'button';
+            placeholder.id = 'empty-set-placeholder';
+            placeholder.textContent = `No visible actions in "${currentSetName}". Click here or the gear to switch lists.`;
+            placeholder.style.cssText = 'max-width: 280px; padding: 10px; border: 1px dashed #999; border-radius: 5px; background: #fff; color: #444; font-size: 13px; white-space: normal; cursor: pointer;';
+            placeholder.onclick = (event) => {
+                event.stopPropagation();
+                buttonDiv.classList.add('menu-open');
+            };
+            buttonContainer.appendChild(placeholder);
+        }
 
         initializeDragAndDrop();
         updatePositions();

@@ -105,9 +105,9 @@ describe('Free button positioning & resizing (issue #54)', () => {
         expect(contentSource).toMatch(/gearButton\.addEventListener\('click', function\(e\) \{[\s\S]*?buttonDiv\.classList\.toggle\('menu-open'\)/);
     });
 
-    test('grip + gear are hidden until hover, then enlarge and darken', () => {
+    test('gear is visible for empty sets; hover reveals and enlarges controls', () => {
         expect(contentSource).toMatch(/#button-move-grip, #button-gear \{[\s\S]*?opacity: 0;/);
-        expect(contentSource).toMatch(/#custom-extension-wrapper:hover #button-move-grip,\s*#custom-extension-wrapper:hover #button-gear,\s*#custom-extension-wrapper\.menu-open #button-gear \{[\s\S]*?opacity: 1;[\s\S]*?transform: scale\(1\.25\);/);
+        expect(contentSource).toMatch(/#custom-extension-wrapper:hover #button-move-grip,\s*#custom-extension-wrapper:hover #button-gear,\s*#custom-extension-wrapper\.empty-set #button-gear,\s*#custom-extension-wrapper\.menu-open #button-gear \{[\s\S]*?opacity: 1;[\s\S]*?transform: scale\(1\.25\);/);
         expect(contentSource).toMatch(/#button-move-grip:hover,\s*#button-gear:hover \{ color: #000; transform: scale\(1\.4\); \}/);
     });
 
