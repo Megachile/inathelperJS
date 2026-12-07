@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.4.4] - 2026-12-06
+
+### Changed
+- On Identify, **Choose an action…** opens the bulk action picker. It shows the active configuration set and lets you switch sets while keeping your observations selected. If every set is empty or has only hidden or disabled buttons, you can open extension options directly from the picker (#77).
+
+### Fixed
+- Creating a Personal List could display two identical rows for one saved list (#77).
+
 ## [3.4.3] - 2026-12-03
 
 ### Added
