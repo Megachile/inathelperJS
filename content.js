@@ -5761,13 +5761,17 @@ async function createActionModal(preSelectedActionId = null) {
     modal.setAttribute('role', 'dialog');
     modal.setAttribute('aria-labelledby', title.id);
 
+    const setField = document.createElement('div');
+    setField.style.marginBottom = '12px';
     const setSelect = document.createElement('select');
     setSelect.id = 'bulk-set-select';
-    setSelect.style.cssText = 'width: 100%; margin: 4px 0 12px; padding: 8px;';
+    setSelect.style.cssText = 'display: block; width: 100%; margin: 0; padding: 8px;';
     const setLabel = document.createElement('label');
+    setLabel.style.cssText = 'display: block; margin: 0 0 8px;';
     setLabel.htmlFor = setSelect.id;
     setLabel.textContent = 'Configuration set';
-    modal.append(setLabel, setSelect);
+    setField.append(setLabel, setSelect);
+    modal.appendChild(setField);
 
     const controlsContainer = document.createElement('div');
     controlsContainer.style.cssText = `
@@ -5954,8 +5958,7 @@ async function createActionModal(preSelectedActionId = null) {
         setSelect.replaceChildren(...configurationSets.map(set => new Option(set.name, set.name)));
         if (currentSet) setSelect.value = currentSet.name;
         setSelect.disabled = configurationSets.length < 2;
-        setSelect.hidden = !currentSet;
-        setLabel.hidden = !currentSet;
+        setField.hidden = !currentSet;
 
         const empty = currentAvailableActions.length === 0;
         setupHint.hidden = !empty;
