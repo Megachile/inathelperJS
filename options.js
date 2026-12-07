@@ -2633,12 +2633,14 @@ async function createList() {
     }
 }
   
+let latestListRender = 0;
 function displayLists() {
+    const request = ++latestListRender;
     const container = document.getElementById('existingLists');
-    container.innerHTML = '';
     browserAPI.storage.local.get('customLists', function(data) {
+        if (request !== latestListRender) return;
         const customLists = data.customLists || [];
-        customLists.forEach(list => {
+        const rows = customLists.map(list => {
             const listDiv = document.createElement('div');
             listDiv.className = 'list-item';
             listDiv.innerHTML = `
@@ -2649,8 +2651,9 @@ function displayLists() {
                     <button class="deleteList" data-id="${escapeHtml(list.id)}">Delete</button>
                 </div>
             `;
-            container.appendChild(listDiv);
+            return listDiv;
         });
+        container.replaceChildren(...rows);
     });
 }
   

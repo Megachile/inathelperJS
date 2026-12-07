@@ -8,5 +8,7 @@ browserAPI.action.onClicked.addListener((tab) => {
 browserAPI.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (request.action === "openBulkActionsPage") {
       browserAPI.tabs.create({ url: "URLgen.html" });
+    } else if (request.action === "openOptionsPage") {
+      browserAPI.runtime.openOptionsPage();
     }
   });

@@ -78,6 +78,7 @@ let configurationSets = [];
 let currentSetName = '';
 let currentSet = null;
 let currentAvailableActions = [];
+let refreshOpenBulkPicker = null;
 let onMouseDown;
 let onMouseMove;
 let onMouseUp;
@@ -282,6 +283,7 @@ function handleAllShortcuts(event) {
     const isActionSelectModalOpen = actionSelectModal && actionSelectModal.closest('div[style*="z-index: 20001"]'); // A bit fragile, relies on z-index of modal
 
     if (isActionSelectModalOpen) {
+        if (activeElement.id === 'bulk-set-select' || actionSelectModal.disabled) return;
         // If modal is open, prioritize shortcuts for it
         if (!isTyping) { // Allow typing in modal if any input fields were ever added
             // Check for custom action shortcuts to SELECT an item in the dropdown
@@ -2625,6 +2627,10 @@ function isValidPageForButtons() {
     return path.includes('/observations/identify') || /^\/observations\/\d+/.test(path);
 }
 
+function isVisibleActionButton(button) {
+    return button && !button.configurationDisabled && !button.buttonHidden;
+}
+
 function createDynamicButtons() {
     debugLog('createDynamicButtons called');
     if (!isValidPageForButtons()) {
@@ -2809,19 +2815,26 @@ function createDynamicButtons() {
             }
         });
 
-        const hasVisibleButtons = orderedButtons.some(config =>
-            config && !config.configurationDisabled && !config.buttonHidden);
+        const hasVisibleButtons = orderedButtons.some(isVisibleActionButton);
         buttonDiv.classList.toggle('empty-set', !hasVisibleButtons);
         if (!hasVisibleButtons) {
             const placeholder = document.createElement('button');
             placeholder.type = 'button';
             placeholder.id = 'empty-set-placeholder';
-            placeholder.textContent = `No visible actions in "${currentSetName}". Click here or the gear to switch lists.`;
+            const canSwitchSets = configurationSets.length > 1;
+            placeholder.textContent = `No visible actions in “${currentSetName}”. ` +
+                (canSwitchSets ? 'Switch configuration set…' : 'Open extension options…');
             placeholder.style.cssText = 'max-width: 280px; padding: 10px; border: 1px dashed #999; border-radius: 5px; background: #fff; color: #444; font-size: 13px; white-space: normal; cursor: pointer;';
             placeholder.onclick = (event) => {
                 event.stopPropagation();
+                if (!canSwitchSets) {
+                    browserAPI.runtime.sendMessage({ action: 'openOptionsPage' });
+                    return;
+                }
                 buttonDiv.classList.add('menu-open');
                 gearButton.setAttribute('aria-expanded', 'true');
+                const dropdown = document.getElementById('set-switcher-dropdown');
+                if (dropdown) dropdown.style.display = 'block';
             };
             buttonContainer.appendChild(placeholder);
         }
@@ -4857,7 +4870,8 @@ function loadConfigurationSets() {
 
 
         // Update global currentAvailableActions if used by other functions
-        currentAvailableActions = currentSet ? currentSet.buttons.filter(button => !button.configurationDisabled && !button.buttonHidden) : [];
+        currentAvailableActions = currentSet ? currentSet.buttons.filter(isVisibleActionButton) : [];
+        refreshOpenBulkPicker?.();
 
         debugLog("content.js: Effective currentSet for rendering:", currentSet ? currentSet.name : "None");
         createDynamicButtons();    // Uses global currentSetName/currentSet
@@ -4994,8 +5008,8 @@ function createSetSwitcher() {
     });
 }
 
-function switchConfigurationSet(setName) {
-    if (currentSetName === setName && currentSet) return; // No change needed
+async function switchConfigurationSet(setName) {
+    if (currentSetName === setName && currentSet) return true;
 
     const newSet = configurationSets.find(set => set.name === setName);
 
@@ -5004,17 +5018,17 @@ function switchConfigurationSet(setName) {
         // Fallback to first available set
         const fallbackSetName = configurationSets.length > 0 ? configurationSets[0].name : null;
         browserAPI.storage.local.set({ contentScriptActiveSetName: fallbackSetName });
-        return;
+        return false;
     }
 
     // Just update storage - let the listener handle everything else
-    browserAPI.storage.local.set({ contentScriptActiveSetName: setName }, function() {
-        if (browserAPI.runtime.lastError) {
-            console.error("content.js: Error saving active set:", browserAPI.runtime.lastError);
-        } else {
-            debugLog('content.js: Requested switch to set:', setName);
-        }
-    });
+    try {
+        await browserAPI.storage.local.set({ contentScriptActiveSetName: setName });
+        return true;
+    } catch (error) {
+        console.error('Error saving active configuration set:', error);
+        return false;
+    }
 }
 
 
@@ -5170,7 +5184,8 @@ function updateBulkActionButtons() {
         const selectAllButton = createBulkActionButton('Select All', selectAllObservations);
         const invertSelectionButton = createBulkActionButton('Invert Selection', invertSelection);
         const clearSelectionButton = createBulkActionButton('Clear Selection', clearSelection);
-        const selectAndApplyButton = createBulkActionButton('Select and Apply Action', applyBulkAction);   const disableBulkModeButton = createBulkActionButton('Disable Bulk Mode', disableBulkActionMode);
+        const chooseActionButton = createBulkActionButton('Choose an action…', applyBulkAction);
+        const disableBulkModeButton = createBulkActionButton('Disable Bulk Mode', disableBulkActionMode);
         const showUndoRecordsButton = createBulkActionButton('Show Undo Records', showUndoRecordsModal);
 
         // Add buttons to wrapper
@@ -5186,7 +5201,7 @@ function updateBulkActionButtons() {
             gap: 5px;
         `;
         
-        secondRowWrapper.appendChild(selectAndApplyButton);
+        secondRowWrapper.appendChild(chooseActionButton);
         secondRowWrapper.appendChild(disableBulkModeButton);
         secondRowWrapper.appendChild(showUndoRecordsButton);
 
@@ -5224,10 +5239,12 @@ function clearSelection() {
 function updateModalTitle() {
     const title = document.getElementById('action-selection-title');
     if (title) {
-        if (selectedObservations.size > 0) {
-            title.textContent = `Select Action for ${selectedObservations.size} Observation${selectedObservations.size > 1 ? 's' : ''}`;
-        } else {
-            title.textContent = 'Select Action (No Observations Selected)';
+        const count = selectedObservations.size;
+        title.textContent = `Choose an action for ${count} observation${count === 1 ? '' : 's'}`;
+        const applyButton = document.getElementById('bulk-apply-action');
+        const actionSelect = document.getElementById('bulk-action-select');
+        if (applyButton && actionSelect) {
+            applyButton.disabled = !actionSelect.value || actionSelect.disabled || count === 0;
         }
     }
 }
@@ -5715,6 +5732,8 @@ async function validateBulkAction(selectedAction, observationIds, getIsCancelled
 async function createActionModal(preSelectedActionId = null) {
     let isActionCancelled = false;
     window.isBulkActionSelectionModalOpen = true; 
+    const initialSetName = currentSetName;
+    const sortPreference = await browserAPI.storage.local.get('bulkActionDropdownSortPreference');
 
     const modal = document.createElement('div');
     modal.id = 'bulk-action-selection-modal'; 
@@ -5729,16 +5748,26 @@ async function createActionModal(preSelectedActionId = null) {
         border-radius: 5px;
         box-shadow: 0 2px 10px rgba(0,0,0,0.1);
         z-index: 20001;
-        max-width: 80%;
-        min-width: 400px; 
+        width: 440px;
+        max-width: calc(100% - 24px);
+        box-sizing: border-box;
         max-height: 80%;
         overflow-y: auto;
     `;
     
     const title = document.createElement('h2');
     title.id = 'action-selection-title';
-    title.textContent = `Select Action for ${selectedObservations.size} Observations`;
     modal.appendChild(title);
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-labelledby', title.id);
+
+    const setSelect = document.createElement('select');
+    setSelect.id = 'bulk-set-select';
+    setSelect.style.cssText = 'width: 100%; margin: 4px 0 12px; padding: 8px;';
+    const setLabel = document.createElement('label');
+    setLabel.htmlFor = setSelect.id;
+    setLabel.textContent = 'Configuration set';
+    modal.append(setLabel, setSelect);
 
     const controlsContainer = document.createElement('div');
     controlsContainer.style.cssText = `
@@ -5836,18 +5865,19 @@ async function createActionModal(preSelectedActionId = null) {
     `;
     modal.appendChild(actionSelect); 
 
-    if (currentAvailableActions.length === 0) {
-        const setupHint = document.createElement('p');
-        setupHint.id = 'bulk-action-setup-hint';
-        setupHint.textContent = 'No actions are available in the selected list. To pick another list, click Cancel, click the gear icon on the tool\'s button panel, then click the current list name and choose a list with actions. If you haven\'t created any actions yet, click the iNaturalist Metadata Tool icon in your browser toolbar (or find it in the Extensions menu) to add actions and save your configuration. Then refresh this iNaturalist page and try again.';
-        actionSelect.setAttribute('aria-describedby', setupHint.id);
-        modal.appendChild(setupHint);
-    }
+    const setupHint = document.createElement('p');
+    setupHint.id = 'bulk-action-setup-hint';
+    setupHint.setAttribute('role', 'status');
+    modal.appendChild(setupHint);
+    const optionsButton = document.createElement('button');
+    optionsButton.textContent = 'Open extension options';
+    optionsButton.classList.add('modal-button');
+    optionsButton.onclick = () => browserAPI.runtime.sendMessage({ action: 'openOptionsPage' });
+    modal.appendChild(optionsButton);
 
     const descriptionArea = document.createElement('p');
     descriptionArea.id = 'action-description';
     descriptionArea.style.marginBottom = '10px';
-    descriptionArea.hidden = currentAvailableActions.length === 0;
     modal.appendChild(descriptionArea);
 
     const buttonContainerElement = document.createElement('div');
@@ -5860,6 +5890,7 @@ async function createActionModal(preSelectedActionId = null) {
 
     const applyButtonElement = document.createElement('button'); 
     applyButtonElement.textContent = 'Apply Action';
+    applyButtonElement.id = 'bulk-apply-action';
     applyButtonElement.classList.add('modal-button');
     applyButtonElement.style.marginRight = '10px';
     applyButtonElement.disabled = true; 
@@ -5872,7 +5903,7 @@ async function createActionModal(preSelectedActionId = null) {
     buttonContainerElement.appendChild(applyButtonElement);
     modal.appendChild(buttonContainerElement);
     
-    let currentSortMethod = 'default'; 
+    let currentSortMethod = sortPreference.bulkActionDropdownSortPreference || 'default';
     const populateDropdownWithOptions = (sortPref) => {
         const selectedValueBeforeSort = actionSelect.value; 
         actionSelect.innerHTML = ''; 
@@ -5897,48 +5928,70 @@ async function createActionModal(preSelectedActionId = null) {
             actionSelect.value = ""; 
         }
         
-        const currentSelectedActionInDropdown = currentAvailableActions.find(bc => bc.id === actionSelect.value);
-        if (currentSelectedActionInDropdown) {
-            updateActionDescription(actionSelect); 
-            applyButtonElement.disabled = false;
-        } else {
-            descriptionArea.innerHTML = 'No action selected.';
-            applyButtonElement.disabled = true;
-        }
+        actionSelect.onchange();
 
         const selectedSortOption = sortOptions.find(opt => opt.method === sortPref);
         sortButtonTextSpan.textContent = selectedSortOption ? selectedSortOption.label : 'Sort';
         currentSortMethod = sortPref; 
     };
 
-    (async () => {
-        const storedSortPrefData = await browserAPI.storage.local.get('bulkActionDropdownSortPreference');
-        currentSortMethod = storedSortPrefData.bulkActionDropdownSortPreference || 'default';
-        populateDropdownWithOptions(currentSortMethod);
-
-        // If a pre-selected action was specified, select it now
-        if (preSelectedActionId) {
-            actionSelect.value = preSelectedActionId;
-            actionSelect.dispatchEvent(new Event('change'));
-            debugLog(`Pre-selected action in dropdown: ${preSelectedActionId}`);
-        } else if(actionSelect.value) {
-            actionSelect.dispatchEvent(new Event('change'));
-        } else {
-            descriptionArea.innerHTML = 'No action selected.';
-            applyButtonElement.disabled = true;
-        }
-    })();
-
     document.body.appendChild(modal); 
 
     actionSelect.onchange = () => {
-        const selectedActionFromDropdown = currentAvailableActions.find(buttonConfig => buttonConfig.id === actionSelect.value);
-        if (selectedActionFromDropdown) {
+        if (actionSelect.value && !actionSelect.disabled) {
             updateActionDescription(actionSelect);
-            applyButtonElement.disabled = false;
         } else {
-            descriptionArea.innerHTML = 'No action selected.';
-            applyButtonElement.disabled = true;
+            descriptionArea.textContent = '';
+        }
+        updateModalTitle();
+    };
+
+    let renderedSetName;
+    function refreshPicker() {
+        if (cancelButtonElement.disabled) return; // Validation is already in progress.
+        if (renderedSetName !== currentSetName) actionSelect.value = '';
+        renderedSetName = currentSetName;
+        setSelect.replaceChildren(...configurationSets.map(set => new Option(set.name, set.name)));
+        if (currentSet) setSelect.value = currentSet.name;
+        setSelect.disabled = configurationSets.length < 2;
+        setSelect.hidden = !currentSet;
+        setLabel.hidden = !currentSet;
+
+        const empty = currentAvailableActions.length === 0;
+        setupHint.hidden = !empty;
+        optionsButton.hidden = true;
+        if (empty) {
+            let reason = 'You have no configuration sets yet.';
+            if (currentSet) {
+                reason = currentSet.buttons.length ? `The actions in “${currentSet.name}” are hidden or disabled.`
+                    : `“${currentSet.name}” has no saved actions.`;
+            }
+            const hasOtherActions = configurationSets.some(set => set.buttons.some(isVisibleActionButton));
+            setupHint.textContent = reason + (hasOtherActions ? ' Choose another configuration set above.' :
+                ' Add a button or make an existing button visible and enabled in extension options.');
+            optionsButton.hidden = hasOtherActions;
+        }
+        actionSelect.hidden = empty;
+        actionSelect.disabled = empty;
+        controlsContainer.style.display = empty ? 'none' : 'flex';
+        descriptionArea.hidden = empty;
+        populateDropdownWithOptions(currentSortMethod);
+    }
+    refreshOpenBulkPicker = refreshPicker;
+    refreshPicker();
+    if (preSelectedActionId && currentSetName === initialSetName) {
+        actionSelect.value = preSelectedActionId;
+        actionSelect.onchange();
+    }
+    setSelect.onchange = async () => {
+        setSelect.disabled = true;
+        actionSelect.value = '';
+        actionSelect.disabled = true;
+        actionSelect.onchange();
+        if (!await switchConfigurationSet(setSelect.value) && modal.isConnected) {
+            refreshPicker();
+            setupHint.textContent = 'Could not switch configuration sets. Please try again.';
+            setupHint.hidden = false;
         }
     };
 
@@ -5955,6 +6008,7 @@ async function createActionModal(preSelectedActionId = null) {
     // Define removeThisModal BEFORE it's used in handleModalKeys or button clicks
     const removeThisModal = (isCancelledByUser = false) => {
         window.isBulkActionSelectionModalOpen = false; 
+        refreshOpenBulkPicker = null;
         document.removeEventListener('click', closeSortDropdownOnClickOutside, true);
         document.removeEventListener('keydown', handleModalKeys); // Ensure this specific listener is removed
         if (isCancelledByUser) {
@@ -5976,6 +6030,7 @@ async function createActionModal(preSelectedActionId = null) {
         }
 
         if (event.key === 'Enter') {
+            if (event.target === setSelect || event.target.closest?.('button')) return;
             // --- MODIFIED: Check actionSelect.value directly and button state ---
             if (actionSelect.value && actionSelect.value !== "" && !applyButtonElement.disabled) {
                 event.preventDefault();
@@ -6014,6 +6069,10 @@ async function createActionModal(preSelectedActionId = null) {
         // No need to remove handleModalKeys here, removeThisModal will do it.
         applyButtonElement.textContent = 'Validating...';
         applyButtonElement.disabled = true;
+        setSelect.disabled = true;
+        actionSelect.disabled = true;
+        sortButton.disabled = true;
+        sortOptionsDropdown.style.display = 'none';
         cancelButtonElement.disabled = true; 
         
         let validationResults;
@@ -6666,7 +6725,7 @@ async function openActionSelectionModalWorkflow() {
 
 
 async function applyBulkAction() { // Make it async
-    debugLog('Button "Select and Apply Action" clicked. Initiating modal workflow.');
+    debugLog('Opening the bulk action picker.');
 
     // --- NEW: Check if a modal is already open ---
     if (window.isBulkActionSelectionModalOpen === true) {
