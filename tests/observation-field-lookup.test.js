@@ -142,7 +142,7 @@ describe('Observation field lookup and manual ID entry (#60)', () => {
             const manifest = JSON.parse(
                 fs.readFileSync(path.join(__dirname, '..', 'manifest.json'), 'utf-8')
             );
-            expect(manifest.host_permissions).toContain('https://*.inaturalist.org/*');
+            expect(manifest.host_permissions).toContain('https://www.inaturalist.org/*');
         });
     });
 

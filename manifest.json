@@ -1,24 +1,14 @@
 {
   "manifest_version": 3,
   "name": "iNaturalist Metadata Tool",
-  "version": "3.4.4",
+  "version": "3.4.5",
   "description": "Configurable buttons and shortcuts for iNaturalist: bulk annotations, tags, fields, projects, and a URL filter builder.",
   "author": "Adam Kranz",
   "homepage_url": "https://github.com/Megachile/inathelperJS",
-  "permissions": ["identity","activeTab", "storage", "webRequest","tabs"],
+  "permissions": ["storage"],
   "host_permissions": [
     "https://api.inaturalist.org/*",
-    "https://*.inaturalist.org/*",
-    "https://inaturalist.ala.org.au/*",
-    "https://*.inaturalist.nz/*",
-    "https://*.inaturalist.ca/*",
-    "https://*.inaturalist.se/*",
-    "https://*.inaturalist.lu/*",
-    "https://*.argentinat.org/*",
-    "https://*.biodiversity4all.org/*",
-    "https://inaturalist.mma.gob.cl/*",
-    "https://inaturalist.laji.fi/*",
-    "https://*.naturalista.uy/*"
+    "https://www.inaturalist.org/*"
   ],
   "action": {
       "default_icon": {
@@ -65,16 +55,5 @@
       }
     },
     "gecko_android": {}
-  },
-  "web_accessible_resources": [{
-    "resources": ["leaflet.js", "leaflet.css", "images/*"],
-    "matches": ["<all_urls>"]
-  }],
-  "oauth2": {
-  "client_id": "e2RUzw_g08SfNA_XeckoECYgPu9g0FDefi4wQDbYXNE",
-  "scopes": [
-      "write",
-      "login"
-    ]
-}
+  }
 }

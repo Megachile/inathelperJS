@@ -16,27 +16,29 @@ const urlgenHtml = read('URLgen.html');
 // the user is actually on instead of a hardcoded www host.
 describe('iNaturalist Network multi-node support (issue #51)', () => {
     describe('manifest injects on the network nodes', () => {
-        const hp = manifest.host_permissions.join(' ');
         const matches = manifest.content_scripts[0].matches.join(' ');
 
-        test('keeps the shared API host permission', () => {
-            expect(hp).toContain('https://api.inaturalist.org/*');
-        });
-
-        test('host_permissions cover .org subdomains + the non-.org nodes', () => {
-            expect(hp).toContain('https://*.inaturalist.org/*');           // www + mexico/colombia/.. + future
-            expect(hp).toContain('https://inaturalist.ala.org.au/*');      // Australia (the reporter)
-            expect(hp).toContain('https://*.naturalista.uy/*');            // Uruguay
-            expect(hp).toContain('https://*.argentinat.org/*');            // Argentina
-            expect(hp).toContain('https://*.biodiversity4all.org/*');      // Portugal
-            expect(hp).toContain('https://inaturalist.laji.fi/*');         // Finland
-            expect(hp).toContain('https://inaturalist.mma.gob.cl/*');      // Chile
+        test('requests only the browser APIs and cross-origin hosts used by extension pages', () => {
+            expect(manifest.permissions).toEqual(['storage']);
+            expect(manifest.host_permissions.slice().sort()).toEqual([
+                'https://api.inaturalist.org/*', 'https://www.inaturalist.org/*'
+            ]);
         });
 
         test('content_scripts match observation pages on the nodes', () => {
             expect(matches).toContain('https://*.inaturalist.org/observations/*');
             expect(matches).toContain('https://inaturalist.ala.org.au/observations/*');
             expect(matches).toContain('https://*.naturalista.uy/observations/*');
+            expect(matches).toContain('https://*.argentinat.org/observations/*');
+            expect(matches).toContain('https://*.biodiversity4all.org/observations/*');
+            expect(matches).toContain('https://inaturalist.laji.fi/observations/*');
+            expect(matches).toContain('https://inaturalist.mma.gob.cl/observations/*');
+        });
+
+        test('keeps bundled extension resources private and uses the signed-in page for authentication', () => {
+            expect(manifest.web_accessible_resources).toBeUndefined();
+            expect(manifest.oauth2).toBeUndefined();
+            expect(sharedSrc).toContain('meta[name="inaturalist-api-token"]');
         });
 
         test('upload pages are still excluded (across all hosts)', () => {

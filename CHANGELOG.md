@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.4.5] - 2026-12-06
+
+### Changed
+- Reduced browser API permissions to local storage. Extension pages request network access to the iNaturalist API and the observation-field lookup on the main site. Identify still runs on observation pages across the supported iNaturalist Network sites.
+- Updated the privacy policy to describe how the extension uses the signed-in page’s API token.
+
 ## [3.4.4] - 2026-12-06
 
 ### Changed
