@@ -15,13 +15,18 @@ Once installed and configured, the extension lets you:
 
 Configuration lives on the options page. Multiple "configuration sets" let you swap entire button layouts depending on what kind of work you're doing.
 
-### Apply several buttons to one observation
+### Apply several buttons together
 
-On an individual observation page, choose **Select multiple** or Shift-click the first action. Click buttons to select or deselect them. Press **Enter** or click **Apply** to run them in selection order. **Esc** cancels before submission. Normal clicks outside selection mode still run immediately. If refresh is enabled, the page refreshes once after all actions succeed.
+On an individual observation page or in an open Identify observation, choose **Select multiple** or Shift-click the first action. Click buttons to select or deselect them. Press **Enter** or click **Apply** to run them in selection order. **Esc** cancels before submission. Normal clicks outside selection mode still run immediately. If refresh is enabled, the page refreshes once after all actions succeed.
 
-### Bulk actions on Explore
+### Bulk actions on Identify and Explore
 
-Open **Explore** and choose **Enable Bulk Action Mode** (Alt+M). Click observations in the grid, list, or map sidebar. Shift-click selects a range. **Select All** includes only results loaded in the active view, including those scrolled out of sight. Click a configured action button to open the confirmation dialog with that action selected, or use **Choose an action**. Clicking an action before enabling bulk mode starts selection. Ctrl/Cmd-click preserves normal link behavior.
+1. Choose **Enable Bulk Action Mode** (Alt+M) on either grid. Explore also supports its list and map sidebar.
+2. Click observations or Shift-click a range. **Select All** includes all loaded results in the active view, including those scrolled out of sight. Ctrl/Cmd-click preserves normal link behavior.
+3. For one button, click it to open the confirmation dialog or use **Choose an action**. For several buttons, choose **Select multiple** or Shift-click the first action, then click more actions to select or deselect them.
+4. Check the button and observation counts. Press **Enter** or click **Apply** to run the buttons in selection order on each observation. **Esc** clears pending buttons and keeps the observation selection.
+
+The batch uses the existing Safe Mode, conflict prompts, results and undo controls. An open Identify observation takes priority over the grid.
 
 ### Compare observations on Identify and Explore
 

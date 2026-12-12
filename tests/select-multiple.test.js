@@ -5,10 +5,10 @@ const src = fs.readFileSync(require.resolve('../content.js'), 'utf8');
 function setup(pathname = '/observations/123') {
     document.body.innerHTML = '<div id="bar"></div><div id="actions"></div><textarea></textarea>';
     const s = {
-        isExplorePage: () => pathname === '/observations',
+        selectedObservations: new Set(), validateAndRunBulkAction: jest.fn(async () => {}),
         bulkActionModeEnabled: false, bulkActionManuallyHidden: false,
         enableBulkActionMode: jest.fn(), applyBulkActionFromShortcut: jest.fn(),
-        document, location: { pathname }, console, dragHandle: document.querySelector('#bar'),
+        window, document, location: { pathname }, console, dragHandle: document.querySelector('#bar'),
         gearButton: document.createElement('button'), buttonContainer: document.querySelector('#actions'),
         debugLog: jest.fn(), debugButtonCreation: jest.fn(), editModeEnabled: false,
         animateButton: jest.fn(), animateButtonResult: jest.fn(), displayWarning: jest.fn(),
@@ -39,7 +39,7 @@ test('select, deselect and apply once in selection order with one refresh', asyn
     key('Enter', {repeat:true});
     b.click();
     await new Promise(resolve => setTimeout(resolve, 0));
-    expect(s.performActions.mock.calls).toEqual([[[3,1,2]]]);
+    expect(s.performActions.mock.calls).toEqual([[[3,1,2], '123']]);
     expect(s.refreshObservation).toHaveBeenCalledTimes(1);
     expect(toggle.textContent).toBe('Select multiple');
     expect(b.hasAttribute('aria-pressed')).toBe(false);
@@ -55,7 +55,7 @@ test('Shift-click starts selection, typing is safe and Escape cancels', () => {
     expect(key('Escape')).toBe(true);
     expect(s.performActions).not.toHaveBeenCalled();
     a.click();
-    expect(s.performActions).toHaveBeenCalledWith([1,2]);
+    expect(s.performActions).toHaveBeenCalledWith([1,2], undefined);
 });
 
 test('partial results flag the affected button and skip refresh', async () => {
@@ -69,11 +69,38 @@ test('partial results flag the affected button and skip refresh', async () => {
     expect(s.refreshObservation).not.toHaveBeenCalled();
 });
 
-test('Identify keeps its existing action behavior', () => {
-    const {s,a,toggle} = setup('/observations/identify');
-    expect(toggle).toBeNull();
-    a.dispatchEvent(new MouseEvent('click', {shiftKey:true}));
-    expect(s.performActions).toHaveBeenCalledWith([1,2]);
+test.each(['/observations/identify', '/observations'])('%s runs one ordered batch on Enter', async pathname => {
+    const {s,a,b,key,toggle} = setup(pathname);
+    b.dispatchEvent(new MouseEvent('click', {shiftKey:true}));
+    expect(s.enableBulkActionMode).toHaveBeenCalledTimes(1);
+    a.click();
+    key('Enter');
+    expect(s.validateAndRunBulkAction).not.toHaveBeenCalled();
+    s.selectedObservations = new Set(['42','43']);
+    s.renderSelection();
+    expect(toggle.textContent).toContain('Apply 2 to 2 obs');
+    key('Enter');
+    key('Enter', {repeat:true});
+    expect(s.validateAndRunBulkAction.mock.calls).toEqual([[{name:'B + A', actions:[3,1,2]}]]);
+    expect(s.performActions).not.toHaveBeenCalled();
+});
+
+test('Identify popup takes priority over a grid selection and changing observations cancels', async () => {
+    const {s,a,b,toggle} = setup('/observations/identify');
+    s.bulkActionModeEnabled = true;
+    s.selectedObservations.add('99');
+    document.body.insertAdjacentHTML('beforeend', '<div class="ObservationModal FullScreenModal"><div class="obs-modal-header"><a href="/observations/42"></a></div></div>');
+    toggle.click();
+    a.click();
+    b.click();
+    await s.applyPendingButtons();
+    expect(s.performActions.mock.calls).toEqual([[[1,2,3], '42']]);
+    toggle.click();
+    a.click();
+    document.querySelector('a').href = '/observations/43';
+    await s.applyPendingButtons();
+    expect(s.performActions).toHaveBeenCalledTimes(1);
+    expect(s.validateAndRunBulkAction).not.toHaveBeenCalled();
 });
 
 test('Explore buttons start selection and then open bulk confirmation for the clicked action', () => {
@@ -85,4 +112,28 @@ test('Explore buttons start selection and then open bulk confirmation for the cl
     b.click();
     expect(s.applyBulkActionFromShortcut).toHaveBeenCalledWith(expect.objectContaining({name:'B'}));
     expect(s.performActions).not.toHaveBeenCalled();
+});
+
+test.each([true, false])('bulk validation keeps the original IDs and honors confirmation (%s)', async proceed => {
+    const combined = {name: 'A + B', actions: [1,2,3]};
+    const s = {
+        document, selectedObservations: new Set(['42','43']),
+        browserAPI: {storage: {local: {get: async () => ({safeMode:true})}}},
+        validateBulkAction: jest.fn(async () => ({toSkip: [{observationId:'42'}]})),
+        highlightObservationsWithExistingValues: jest.fn(),
+        createValidationModal: async (results, action, confirm, cancel) => {
+            s.selectedObservations = new Set(['99']);
+            if (proceed) confirm();
+            else cancel();
+            return document.createElement('div');
+        },
+        createProgressModal: () => document.createElement('div'),
+        executeBulkAction: jest.fn()
+    };
+    vm.runInNewContext(src.slice(src.indexOf('async function validateAndRunBulkAction'), src.indexOf('async function createActionModal')), s);
+    await s.validateAndRunBulkAction(combined);
+    expect(s.validateBulkAction.mock.calls[0].slice(0,2)).toEqual([combined, ['42','43']]);
+    expect(s.executeBulkAction).toHaveBeenCalledTimes(proceed ? 1 : 0);
+    if (proceed) expect(s.executeBulkAction.mock.calls[0][3]).toEqual(['42','43']);
+    expect(s.highlightObservationsWithExistingValues).toHaveBeenLastCalledWith([], null, true);
 });

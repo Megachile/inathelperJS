@@ -18,7 +18,7 @@ test('bulk mode uses only active results and follows Explore view and filter cha
         '</div><table results-table class="ng-hide" id="result-table"><tr class="observation"><td>' + link(4) +
         '</td></tr></table><div id="observations-map" class="ng-hide"><div id="obs"><div class="observation">' +
         link(5) + '</div></div></div></div>';
-    const s = { document, location: { pathname: '/observations' }, MutationObserver, selectedObservations: new Set(),
+    const s = { selectingButtons: false, document, location: { pathname: '/observations' }, MutationObserver, selectedObservations: new Set(),
         lastClickedObservationElementForShiftSelect: null, debugLog: jest.fn(), updateBulkActionButtons: jest.fn(), updateModalTitle: jest.fn() };
     vm.runInNewContext(source.slice(source.indexOf('function enableBulkActionMode'), source.indexOf('function updateBulkButtonPosition')) +
         source.slice(source.indexOf('function isExplorePage'), source.indexOf('async function executeBulkAction')), s);

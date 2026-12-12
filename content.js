@@ -138,6 +138,7 @@ function toggleShortcutList() {
   
 const observer = new MutationObserver((mutations) => {
     const modal = document.querySelector('.ObservationModal.FullScreenModal');
+    if (selectingButtons && selectionTarget !== actionTarget()) resetButtonSelection();
     const enableButton = document.getElementById('enable-bulk-mode-button');
     const bulkContainer = document.getElementById('bulk-action-container');
 
@@ -263,7 +264,7 @@ function getShortcutKey(event) {
 
 // In content.js
 function handleAllShortcuts(event) {
-    if (handleSelectionKey(event)) return;
+    if (applyingSelection) return;
     const shortcutKey = getShortcutKey(event);
     const activeElement = document.activeElement;
     const isTyping = activeElement.tagName === 'INPUT' || activeElement.tagName === 'TEXTAREA' || activeElement.isContentEditable;
@@ -360,13 +361,12 @@ function handleAllShortcuts(event) {
         // Process custom shortcuts for individual observation actions (when bulk mode is NOT enabled)
         // OR Process custom shortcuts for BULK EXECUTION (when bulk mode IS enabled but action modal is NOT open)
         if (!isActionSelectModalOpen && currentSet && currentSet.buttons) {
-            const actionsToConsider = bulkActionModeEnabled ? 
-                                      currentAvailableActions : // For triggering bulk execution directly
-                                      customShortcuts;          // For single observation buttons
+            const useBulkShortcuts = bulkActionModeEnabled && !selectingButtons && !document.querySelector('.ObservationModal.FullScreenModal');
+            const actionsToConsider = useBulkShortcuts ? currentAvailableActions : customShortcuts;
 
             for (const item of actionsToConsider) {
-                const shortcut = bulkActionModeEnabled ? item.shortcut : item; // Structure differs slightly
-                const buttonToClick = bulkActionModeEnabled ? null : item.button; // Button element for single mode
+                const shortcut = useBulkShortcuts ? item.shortcut : item; // Structure differs slightly
+                const buttonToClick = useBulkShortcuts ? null : item.button; // Button element for single mode
 
                 if (shortcut && shortcut.key &&
                     shortcutKey === shortcut.key.toLowerCase() &&
@@ -375,12 +375,12 @@ function handleAllShortcuts(event) {
                     event.altKey === !!shortcut.altKey) {
                     
                     event.preventDefault();
-                    if (bulkActionModeEnabled) {
+                    if (useBulkShortcuts) {
                         // Open the modal with this action pre-selected
                         if (item.id && document.getElementById('bulk-action-container')?.style.display === 'block') {
                             applyBulkActionFromShortcut(item);
                         }
-                    } else if (!bulkActionModeEnabled && buttonToClick && buttonToClick.isConnected) {
+                    } else if (buttonToClick?.isConnected) {
                         buttonToClick.click(); // Click the single observation button
                     }
                     return; // Shortcut handled
@@ -531,27 +531,7 @@ function extractObservationId() {
     const modal = document.querySelector('.ObservationModal.FullScreenModal');
     currentState.modalFound = !!modal;
 
-    if (modal) {
-        const selectors = [
-            '.obs-modal-header a[href^="/observations/"]',
-            '.obs-modal-header .comname.display-name',
-            '.obs-modal-header .sciname.secondary-name'
-        ];
-
-        for (let selector of selectors) {
-            const element = modal.querySelector(selector);
-            if (element) {
-                const href = element.getAttribute('href');
-                if (href) {
-                    const potentialId = href.split('/').pop();
-                    if (potentialId && /^\d+$/.test(potentialId)) {
-                        currentState.observationId = potentialId;
-                        break;
-                    }
-                }
-            }
-        }
-    }
+    if (modal) currentState.observationId = modalObservationId(modal) || null;
 
     const grid = document.querySelector("#Identify > div > div.mainrow.false.row > div.main-col > div.ObservationsGrid.flowed.false.row");
     currentState.gridFound = !!grid;
@@ -690,6 +670,33 @@ gearButton.setAttribute('aria-expanded', 'false');
 dragHandle.appendChild(moveGrip);
 const individualPage = /^\/observations\/\d+$/.test(location.pathname);
 const pendingButtons = new Map();
+let selectionTarget = null;
+
+function modalObservationId(modal) {
+    const link = modal.querySelector('.obs-modal-header a[href^="/observations/"], a.permalink[href^="/observations/"]');
+    return link?.pathname.match(/^\/observations\/(\d+)\/?$/)?.[1];
+}
+
+function actionTarget() {
+    if (individualPage) return location.pathname.split('/').pop();
+    const modal = document.querySelector('.ObservationModal.FullScreenModal');
+    return modal ? modalObservationId(modal) : 'bulk';
+}
+
+function startButtonSelection() {
+    selectionTarget = actionTarget();
+    if (!selectionTarget) {
+        displayWarning('Wait for the observation to load before selecting buttons.');
+        return false;
+    }
+    if (selectionTarget === 'bulk' && !bulkActionModeEnabled) {
+        if (bulkActionManuallyHidden) setBulkUiHidden(false);
+        enableBulkActionMode();
+    }
+    selectingButtons = true;
+    return true;
+}
+
 let selectingButtons = false;
 let applyingSelection = false;
 const selectMultiple = document.createElement('button');
@@ -697,26 +704,28 @@ selectMultiple.type = 'button';
 selectMultiple.id = 'inathelper-select-multiple';
 selectMultiple.title = 'Shift-click an action to start selecting. Enter applies, Esc cancels.';
 selectMultiple.hidden = true;
-if (individualPage) dragHandle.appendChild(selectMultiple);
+dragHandle.appendChild(selectMultiple);
 dragHandle.appendChild(gearButton);
 
 function renderSelection() {
     selectMultiple.disabled = applyingSelection;
     selectMultiple.setAttribute('aria-pressed', String(selectingButtons));
+    const scope = selectionTarget === 'bulk' ? ' to ' + selectedObservations.size + ' obs' : '';
     selectMultiple.textContent = applyingSelection ? 'Applying...'
-        : pendingButtons.size ? 'Apply ' + pendingButtons.size + ' (Enter)'
+        : pendingButtons.size ? 'Apply ' + pendingButtons.size + scope + ' (Enter)'
         : selectingButtons ? 'Cancel selection' : 'Select multiple';
 }
 
 function resetButtonSelection() {
     pendingButtons.forEach((config, button) => button.removeAttribute('aria-pressed'));
     pendingButtons.clear();
+    selectionTarget = null;
     selectingButtons = false;
     renderSelection();
 }
 
 function togglePendingButton(button, config) {
-    selectingButtons = true;
+    if (!selectingButtons && !startButtonSelection()) return;
     if (pendingButtons.has(button)) {
         pendingButtons.delete(button);
         button.removeAttribute('aria-pressed');
@@ -729,11 +738,30 @@ function togglePendingButton(button, config) {
 
 async function applyPendingButtons() {
     if (applyingSelection || !pendingButtons.size) return;
+    const target = selectionTarget;
+    if (target !== actionTarget()) {
+        resetButtonSelection();
+        return;
+    }
+    if (target === 'bulk' && !selectedObservations.size) {
+        displayWarning('Select observations before applying these buttons.');
+        return;
+    }
     const entries = Array.from(pendingButtons);
     applyingSelection = true;
     resetButtonSelection();
     try {
-        await runActionButtons(entries);
+        if (target === 'bulk') {
+            const combined = {
+                name: entries.map(([, config]) => config.name).join(' + '),
+                actions: entries.flatMap(([, config]) => config.actions)
+            };
+            await validateAndRunBulkAction(combined);
+        } else {
+            await runActionButtons(entries, target);
+        }
+    } catch (error) {
+        displayWarning('Could not apply buttons: ' + error.message);
     } finally {
         applyingSelection = false;
         renderSelection();
@@ -741,10 +769,10 @@ async function applyPendingButtons() {
 }
 
 selectMultiple.onclick = () => {
-    if (editModeEnabled) return;
+    if (editModeEnabled || window.isBulkActionSelectionModalOpen) return;
     if (pendingButtons.size) return applyPendingButtons();
-    selectingButtons = !selectingButtons;
-    renderSelection();
+    if (selectingButtons) resetButtonSelection();
+    else if (startButtonSelection()) renderSelection();
 };
 renderSelection();
 
@@ -753,19 +781,25 @@ function handleSelectionKey(event) {
         event.preventDefault();
         return true;
     }
-    if (!individualPage || (!selectingButtons && !applyingSelection) ||
+    if (!selectingButtons || document.querySelector('#bulk-action-selection-modal, dialog[open]') ||
         event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey ||
         event.altKey || event.shiftKey || !['Enter', 'Escape'].includes(event.key)) return false;
     const focus = document.activeElement;
-    if (focus !== document.body && focus !== selectMultiple && !buttonContainer.contains(focus)) return false;
-    if (event.key === 'Enter' && !pendingButtons.size && !applyingSelection) return false;
+    if (focus !== document.body && focus !== selectMultiple && !buttonContainer.contains(focus) &&
+        !focus.matches('.ObservationModal.FullScreenModal, .ObservationModal .modal-dialog') &&
+        !(selectionTarget === 'bulk' && focus.matches('a') && focus.closest(observationSelector()))) return false;
+    if (event.key === 'Enter' && !pendingButtons.size) return false;
     event.preventDefault();
-    if (!event.repeat && !applyingSelection) {
+    if (!event.repeat) {
         if (event.key === 'Escape') resetButtonSelection();
         else applyPendingButtons();
     }
     return true;
 }
+// Handle Enter and Escape before Identify's own observation shortcuts.
+document.addEventListener('keydown', event => {
+    if (handleSelectionKey(event)) event.stopImmediatePropagation();
+}, true);
 buttonDiv.insertBefore(dragHandle, buttonContainer);
 
 // Gear toggles the menu; click-away closes it.
@@ -2091,8 +2125,12 @@ function clearObservationId() {
     debugLog('Observation ID cleared');
 }
 
-async function performActions(actions) {
-    let observationId = await ensureCorrectObservationId();
+async function performActions(actions, expectedId) {
+    const observationId = await ensureCorrectObservationId();
+    if (expectedId && expectedId !== observationId) {
+        displayWarning('Observation changed. No actions were applied.');
+        return [];
+    }
     if (!observationId) {
         alert('Please open an observation before using this button.');
         return [];
@@ -3081,8 +3119,12 @@ function createButton(config) {
     }
     
     button.onclick = function(e) {
-        if (editModeEnabled || applyingSelection) return;
-        if (isExplorePage()) {
+        if (editModeEnabled || applyingSelection || window.isBulkActionSelectionModalOpen) return;
+        if (selectingButtons || e.shiftKey) {
+            if (!config.buttonHidden) togglePendingButton(this, config);
+            return;
+        }
+        if (actionTarget() === 'bulk') {
             if (!bulkActionModeEnabled) {
                 if (bulkActionManuallyHidden) setBulkUiHidden(false);
                 enableBulkActionMode();
@@ -3090,10 +3132,6 @@ function createButton(config) {
                 return;
             }
             return applyBulkActionFromShortcut(config);
-        }
-        if (individualPage && (selectingButtons || e.shiftKey)) {
-            if (!config.buttonHidden) togglePendingButton(this, config);
-            return;
         }
         runActionButtons([[this, config]]);
     };
@@ -3195,10 +3233,11 @@ function showButtonOutcome(button, currentButtonConfig, resultsArray, warningsTo
 }
 
 // Submit one ordered action list so prevention, restoration and refresh happen once.
-async function runActionButtons(entries) {
+async function runActionButtons(entries, expectedId) {
     entries.forEach(([button]) => animateButton(button));
     try {
-        const results = await performActions(entries.flatMap(([, config]) => config.actions));
+        const actions = entries.flatMap(([, config]) => config.actions);
+        const results = await performActions(actions, expectedId);
         const warningsToShow = [];
         let offset = 0;
         let allSuccessfulInBatch = true;
@@ -3661,6 +3700,7 @@ function enableBulkActionMode() {
 
 let bulkObserver;
 function disableBulkActionMode() {
+    if (selectingButtons) resetButtonSelection();
     bulkObserver?.disconnect();
     lastClickedObservationElementForShiftSelect = null;
     bulkActionModeEnabled = false;
@@ -3928,8 +3968,7 @@ function updateSelectedObservations() {
 }
 
 
-async function executeBulkAction(selectedActionConfig, modal, isCancelledFunc) {
-    const observationIds = Array.from(selectedObservations);
+async function executeBulkAction(selectedActionConfig, modal, isCancelledFunc, observationIds = Array.from(selectedObservations)) {
     const totalObservations = observationIds.length;
     let processedObservations = 0;
     const allActionResults = [];
@@ -5309,6 +5348,7 @@ document.addEventListener('keydown', function(event) {
 });
 
 function updateBulkActionButtons() {
+    if (selectingButtons) renderSelection();
     const bulkButtonContainer = document.getElementById('bulk-action-container');
     const enableBulkModeButton = document.getElementById('enable-bulk-mode-button');
     
@@ -5896,6 +5936,54 @@ async function validateBulkAction(selectedAction, observationIds, getIsCancelled
 }
 
 
+// Both the picker and multi-button selection validate and execute the same
+// snapshot, even if the grid changes while a warning is on screen.
+async function validateAndRunBulkAction(selectedAction, cancelled = () => false, onValidated = () => {}) {
+    const observationIds = Array.from(selectedObservations);
+    if (!observationIds.length) throw new Error('Select at least one observation first.');
+    const { safeMode = true } = await browserAPI.storage.local.get('safeMode');
+    const validationResults = await validateBulkAction(selectedAction, observationIds, cancelled);
+    if (cancelled()) return;
+    onValidated();
+
+    if (safeMode ? validationResults.toSkip.length : validationResults.existingValues.size) {
+        const observationsToHighlight = safeMode ?
+             validationResults.toSkip.map(item => ({
+                observationId: item.observationId,
+                fieldValues: Object.fromEntries(
+                    Object.entries(item.existingFields || {}).map(([fieldId, value]) => [
+                        validationResults.fieldNames.get(fieldId),
+                        { current: value, proposed: validationResults.proposedValues.get(fieldId) }
+                    ])
+                )
+            })) :
+            Array.from(validationResults.existingValues.entries()).map(([observationId, info]) => ({
+                observationId,
+                fieldValues: Object.fromEntries(
+                    Object.entries(info.existingFields || {}).map(([fieldId, valueDetails]) => [
+                        validationResults.fieldNames.get(fieldId),
+                        { current: valueDetails.current, proposed: valueDetails.proposed }
+                    ])
+                )
+            }));
+
+        highlightObservationsWithExistingValues(observationsToHighlight, selectedAction);
+
+        try {
+            const confirmed = await new Promise((resolve, reject) => {
+                createValidationModal(validationResults, selectedAction, () => resolve(true), () => resolve(false))
+                    .then(modal => document.body.appendChild(modal)).catch(reject);
+            });
+            if (!confirmed) return;
+        } finally {
+            highlightObservationsWithExistingValues([], null, true);
+        }
+    }
+    const progressModal = createProgressModal();
+    document.body.appendChild(progressModal);
+    await executeBulkAction(selectedAction, progressModal, cancelled, observationIds);
+}
+
 async function createActionModal(preSelectedActionId = null) {
     let isActionCancelled = false;
     window.isBulkActionSelectionModalOpen = true; 
@@ -6245,72 +6333,8 @@ async function createActionModal(preSelectedActionId = null) {
         sortOptionsDropdown.style.display = 'none';
         cancelButtonElement.disabled = true; 
         
-        let validationResults;
         try {
-            const { safeMode = true } = await browserAPI.storage.local.get('safeMode');
-            const observationIds = Array.from(selectedObservations);
-            
-            validationResults = await validateBulkAction(selectedAction, observationIds, () => isActionCancelled);
-
-            if (isActionCancelled) { 
-                removeThisModal(true);
-                return;
-            }
-            
-            removeThisModal(false); 
-
-            let hasConflictsOrSkipsToShow = false;
-            if (safeMode) {
-                if (validationResults.toSkip.length > 0) hasConflictsOrSkipsToShow = true;
-            } else { 
-                if (validationResults.existingValues.size > 0) hasConflictsOrSkipsToShow = true;
-            }
-
-            if (!hasConflictsOrSkipsToShow) {
-                highlightObservationsWithExistingValues([], null, true);
-                const progressModal = createProgressModal();
-                document.body.appendChild(progressModal);
-                await executeBulkAction(selectedAction, progressModal, () => false); 
-                return; 
-            }
-            
-            const observationsToHighlight = safeMode ?
-                 validationResults.toSkip.map(item => ({
-                    observationId: item.observationId,
-                    fieldValues: Object.fromEntries(
-                        Object.entries(item.existingFields || {}).map(([fieldId, value]) => [ 
-                            validationResults.fieldNames.get(fieldId),
-                            { current: value, proposed: validationResults.proposedValues.get(fieldId) }
-                        ])
-                    )
-                })) :
-                Array.from(validationResults.existingValues.entries()).map(([observationId, info]) => ({
-                    observationId,
-                    fieldValues: Object.fromEntries(
-                        Object.entries(info.existingFields || {}).map(([fieldId, valueDetails]) => [ 
-                            validationResults.fieldNames.get(fieldId),
-                            { current: valueDetails.current, proposed: valueDetails.proposed }
-                        ])
-                    )
-                }));
-
-            highlightObservationsWithExistingValues(observationsToHighlight, selectedAction);
-
-            const validationModal = await createValidationModal(
-                validationResults, selectedAction,
-                async () => { 
-                    highlightObservationsWithExistingValues([], null, true);
-                    const progressModal = createProgressModal();
-                    document.body.appendChild(progressModal);
-                    await executeBulkAction(selectedAction, progressModal, () => false);
-                },
-                () => { 
-                    highlightObservationsWithExistingValues([], null, true);
-                    debugLog('Validation confirmation cancelled');
-                }
-            );
-            document.body.appendChild(validationModal);
-
+            await validateAndRunBulkAction(selectedAction, () => isActionCancelled, () => removeThisModal(false));
         } catch (error) {
             if (error.message === 'ValidationCancelled') {
                 removeThisModal(true); 
@@ -6632,6 +6656,8 @@ async function createValidationModal(validationResults, selectedAction, onConfir
 
     // --- NEW: Keydown event listener for Enter key ---
     const handleEnterKey = (event) => {
+        if (event.defaultPrevented || event.isComposing || event.repeat) return;
+        if (event.key === 'Enter' && event.target === cancelButton) return;
         if (event.key === 'Enter') {
             if (confirmButton.disabled) {
                 debugLog("Enter pressed, but Proceed button is disabled.");
@@ -6895,6 +6921,8 @@ async function openActionSelectionModalWorkflow() {
 
 
 async function applyBulkAction() { // Make it async
+    if (applyingSelection) return;
+    if (selectingButtons) resetButtonSelection();
     debugLog('Opening the bulk action picker.');
 
     // --- NEW: Check if a modal is already open ---
