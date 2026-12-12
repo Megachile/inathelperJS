@@ -21,7 +21,7 @@ On an individual observation page, choose **Select multiple** or Shift-click the
 
 ### Bulk actions on Explore
 
-Open **Explore** and choose **Enable Bulk Action Mode** (Alt+M). Click observations in the grid, list, or map sidebar. Shift-click selects a range. **Select All** includes only results loaded in the active view, including those scrolled out of sight. Use **Choose an action** to apply a configured button. Ctrl/Cmd-click preserves normal link behavior.
+Open **Explore** and choose **Enable Bulk Action Mode** (Alt+M). Click observations in the grid, list, or map sidebar. Shift-click selects a range. **Select All** includes only results loaded in the active view, including those scrolled out of sight. Click a configured action button to open the confirmation dialog with that action selected, or use **Choose an action**. Clicking an action before enabling bulk mode starts selection. Ctrl/Cmd-click preserves normal link behavior.
 
 ### Compare observations on Identify
 

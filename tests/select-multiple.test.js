@@ -5,6 +5,9 @@ const src = fs.readFileSync(require.resolve('../content.js'), 'utf8');
 function setup(pathname = '/observations/123') {
     document.body.innerHTML = '<div id="bar"></div><div id="actions"></div><textarea></textarea>';
     const s = {
+        isExplorePage: () => pathname === '/observations',
+        bulkActionModeEnabled: false, bulkActionManuallyHidden: false,
+        enableBulkActionMode: jest.fn(), applyBulkActionFromShortcut: jest.fn(),
         document, location: { pathname }, console, dragHandle: document.querySelector('#bar'),
         gearButton: document.createElement('button'), buttonContainer: document.querySelector('#actions'),
         debugLog: jest.fn(), debugButtonCreation: jest.fn(), editModeEnabled: false,
@@ -71,4 +74,15 @@ test('Identify keeps its existing action behavior', () => {
     expect(toggle).toBeNull();
     a.dispatchEvent(new MouseEvent('click', {shiftKey:true}));
     expect(s.performActions).toHaveBeenCalledWith([1,2]);
+});
+
+test('Explore buttons start selection and then open bulk confirmation for the clicked action', () => {
+    const {s,a,b} = setup('/observations');
+    a.click();
+    expect(s.enableBulkActionMode).toHaveBeenCalledTimes(1);
+    expect(s.applyBulkActionFromShortcut).not.toHaveBeenCalled();
+    s.bulkActionModeEnabled = true;
+    b.click();
+    expect(s.applyBulkActionFromShortcut).toHaveBeenCalledWith(expect.objectContaining({name:'B'}));
+    expect(s.performActions).not.toHaveBeenCalled();
 });

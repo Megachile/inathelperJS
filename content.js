@@ -400,7 +400,6 @@ let currentPositionIndex = 0;
 let bulkPosition = 'bottom-left';
 
 function toggleButtonVisibility() {
-    if (isExplorePage()) return;
     const container = document.getElementById('custom-extension-container');
     if (!container || !container.parentElement) return;
     const buttonDiv = container.parentElement;
@@ -659,7 +658,6 @@ buttonContainer.id = 'custom-extension-container';
 
 buttonDiv.appendChild(buttonContainer);
 document.body.appendChild(buttonDiv);
-if (isExplorePage()) buttonDiv.hidden = true;
 
 // --- Free positioning & resizing (issue #54) ---------------------------------
 // Beyond the four corner presets (Alt+N), the whole button cluster can be
@@ -2735,7 +2733,7 @@ function toggleRefresh() {
 
 function isValidPageForButtons() {
     const path = window.location.pathname;
-    return path.includes('/observations/identify') || /^\/observations\/\d+/.test(path);
+    return isExplorePage() || path.includes('/observations/identify') || /^\/observations\/\d+/.test(path);
 }
 
 function isVisibleActionButton(button) {
@@ -3084,6 +3082,15 @@ function createButton(config) {
     
     button.onclick = function(e) {
         if (editModeEnabled || applyingSelection) return;
+        if (isExplorePage()) {
+            if (!bulkActionModeEnabled) {
+                if (bulkActionManuallyHidden) setBulkUiHidden(false);
+                enableBulkActionMode();
+                displayWarning('Bulk mode enabled. Select observations, then click the action button again.');
+                return;
+            }
+            return applyBulkActionFromShortcut(config);
+        }
         if (individualPage && (selectingButtons || e.shiftKey)) {
             if (!config.buttonHidden) togglePendingButton(this, config);
             return;
