@@ -15,6 +15,10 @@ Once installed and configured, the extension lets you:
 
 Configuration lives on the options page. Multiple "configuration sets" let you swap entire button layouts depending on what kind of work you're doing.
 
+### Bulk actions on Explore
+
+Open **Explore** and choose **Enable Bulk Action Mode** (Alt+M). Click observations in the grid, list, or map sidebar. Shift-click selects a range. **Select All** includes only results loaded in the active view, including those scrolled out of sight. Use **Choose an action** to apply a configured button. Ctrl/Cmd-click preserves normal link behavior.
+
 ### Compare observations on Identify
 
 In **Grid info on Identify**, use **Simple** to choose what appears. In **Advanced**, search for an observation field by name or #ID to limit the display to that field. Add more fields as needed. Removing the last filter restores all observation fields.

@@ -268,7 +268,7 @@ function handleAllShortcuts(event) {
     const isTyping = activeElement.tagName === 'INPUT' || activeElement.tagName === 'TEXTAREA' || activeElement.isContentEditable;
 
     // Alt+M for bulk action mode toggle is always available
-    if (event.altKey && !event.ctrlKey && !event.shiftKey && shortcutKey === 'm') {
+    if (event.altKey && !event.ctrlKey && !event.shiftKey && shortcutKey === 'm' && document.getElementById('bulk-action-container')) {
         event.preventDefault();
         if (bulkActionModeEnabled) {
             disableBulkActionMode();
@@ -399,6 +399,7 @@ let currentPositionIndex = 0;
 let bulkPosition = 'bottom-left';
 
 function toggleButtonVisibility() {
+    if (isExplorePage()) return;
     const container = document.getElementById('custom-extension-container');
     if (!container || !container.parentElement) return;
     const buttonDiv = container.parentElement;
@@ -625,7 +626,7 @@ function stopObservationCheck() {
 }
 
 
-observer.observe(document.body, { childList: true, subtree: true });
+if (!isExplorePage()) observer.observe(document.body, { childList: true, subtree: true });
 
 function ensureCorrectObservationId() {
     return new Promise((resolve) => {
@@ -656,6 +657,7 @@ buttonContainer.id = 'custom-extension-container';
 
 buttonDiv.appendChild(buttonContainer);
 document.body.appendChild(buttonDiv);
+if (isExplorePage()) buttonDiv.hidden = true;
 
 // --- Free positioning & resizing (issue #54) ---------------------------------
 // Beyond the four corner presets (Alt+N), the whole button cluster can be
@@ -1771,7 +1773,11 @@ style.textContent += `
         border-radius: 4px;
         padding: 10px 20px;
     }
-    .ObservationsGridItem.selected {
+    .inathelper-selected {
+        outline: 4px solid var(--highlight-color, #FF6600);
+        outline-offset: -4px;
+    }
+    .ObservationsGridItem.inathelper-selected {
         box-shadow: 0 0 0 6px var(--highlight-color, #FF6600);
     }
     #enable-bulk-mode-button {
@@ -1899,8 +1905,8 @@ function createOrUpdateIdDisplay(id) {
 window.addEventListener('load', () => {
     debugLog('Window load event fired');
     extractObservationId();
-    if (window.location.href.includes('/observations/identify')) {
-        debugLog('On identify page, creating bulk action buttons');
+    if (isExplorePage() || location.pathname.startsWith('/observations/identify')) {
+        debugLog('Creating bulk action buttons');
         createBulkActionButtons();
         updateSelectedObservations();
         // Add this check
@@ -1921,7 +1927,7 @@ window.addEventListener('load', () => {
         currentObservationId = observationId;
         createOrUpdateIdDisplay(observationId);
     }
-    if (!currentObservationId) {
+    if (!currentObservationId && !isExplorePage()) {
         createOrUpdateIdDisplay('None');
     }
     createDynamicButtons();
@@ -3511,33 +3517,31 @@ function enableBulkActionMode() {
     document.getElementById('bulk-action-container').style.display = 'block';
     document.getElementById('enable-bulk-mode-button').style.display = 'none';
     
-    // Restore previously selected observations
-    getObservationElements().forEach(obs => {
-        const observationId = obs.querySelector('a[href^="/observations/"]')?.href.split('/').pop();
-        if (observationId && selectedObservations.has(observationId)) {
-            obs.classList.add('selected');
-        }
-    });
-    
-    // Set up observer for changes in the observation grid
-    const observationGrid = document.querySelector('.ObservationsGrid');
-    if (observationGrid) {
-        const observer = new MutationObserver(() => {
-            updateSelectedObservations();
+    updateSelectedObservations();
+    updateBulkActionButtons();
+    const root = document.querySelector(isExplorePage() ? '#main-container' : '.ObservationsGrid');
+    if (root) {
+        bulkObserver = new MutationObserver(records => {
+            if (records.some(r => (r.target.closest?.('#result-grid, #result-table, #obs, .ObservationsGrid') && r.attributeName !== 'class') ||
+                r.target.matches('[results-grid], [results-table], #observations-map'))) {
+                updateSelectedObservations();
+            }
         });
-        observer.observe(observationGrid, { childList: true, subtree: true });
+        bulkObserver.observe(root, {
+            childList: true, subtree: true, attributeFilter: ['class', 'href']
+        });
     }
-
-    updateAllSelections();
-    updateBulkActionButtons(); // Add this line to update bulk action buttons
 }
 
+let bulkObserver;
 function disableBulkActionMode() {
+    bulkObserver?.disconnect();
+    lastClickedObservationElementForShiftSelect = null;
     bulkActionModeEnabled = false;
     document.getElementById('bulk-action-container').style.display = 'none';
     document.getElementById('enable-bulk-mode-button').style.display = 'block';
     // Remove visual selection but keep the IDs in selectedObservations
-    getObservationElements().forEach(obs => obs.classList.remove('selected'));
+    document.querySelectorAll('.inathelper-selected').forEach(obs => obs.classList.remove('inathelper-selected'));
 }
 
 // The bulk UI used to be anchored to the corner *opposite* the main button
@@ -3633,19 +3637,35 @@ function setupBulkDragHandle(bulkUiWrapper, grip) {
     });
 }
 
-function getObservationElements() {
-    return document.querySelectorAll('.ObservationsGridItem');
+function isExplorePage() {
+    return /^\/observations\/?$/.test(location.pathname);
 }
 
+function observationSelector() {
+    return isExplorePage()
+        ? '#result-grid .observation-grid-cell, #result-table tr.observation, #observations-map #obs .observation'
+        : '.ObservationsGridItem';
+}
+
+function observationElementId(element) {
+    const link = element.querySelector('a[href^="/observations/"]');
+    return link?.pathname.match(/^\/observations\/(\d+)\/?$/)?.[1];
+}
+
+function getObservationElements() {
+    // Explore keeps all three result views mounted under Angular's ng-show.
+    return Array.from(document.querySelectorAll(observationSelector()))
+        .filter(element => !element.closest('.ng-hide, [hidden]') && observationElementId(element));
+}
 
 function updateVisualSelection() {
     getObservationElements().forEach(obsElement => {
-        const id = obsElement.querySelector('a[href^="/observations/"]')?.href.split('/').pop();
+        const id = observationElementId(obsElement);
         if (id) {
             if (selectedObservations.has(id)) {
-                obsElement.classList.add('selected');
+                obsElement.classList.add('inathelper-selected');
             } else {
-                obsElement.classList.remove('selected');
+                obsElement.classList.remove('inathelper-selected');
             }
         }
     });
@@ -3654,8 +3674,8 @@ function updateVisualSelection() {
 function updateAllSelections() {
     selectedObservations.clear();
     getObservationElements().forEach(obs => {
-        if (obs.classList.contains('selected')) {
-            const observationId = obs.querySelector('a[href^="/observations/"]')?.href.split('/').pop();
+        if (obs.classList.contains('inathelper-selected')) {
+            const observationId = observationElementId(obs);
             if (observationId) {
                 selectedObservations.add(observationId);
             }
@@ -3666,7 +3686,7 @@ function updateAllSelections() {
 
 function selectAllObservations() {
     debugLog('Selecting all observations');
-    getObservationElements().forEach(obs => obs.classList.add('selected'));
+    getObservationElements().forEach(obs => obs.classList.add('inathelper-selected'));
     updateAllSelections();
     updateBulkActionButtons();
     updateModalTitle();
@@ -3674,7 +3694,7 @@ function selectAllObservations() {
 
 function invertSelection() {
     debugLog('Inverting selection');
-    getObservationElements().forEach(obs => obs.classList.toggle('selected'));
+    getObservationElements().forEach(obs => obs.classList.toggle('inathelper-selected'));
     updateAllSelections();
     updateBulkActionButtons();
     updateModalTitle();
@@ -3682,8 +3702,8 @@ function invertSelection() {
 
 document.body.addEventListener('click', (e) => {
     if (bulkActionModeEnabled) {
-        const clickedObsElement = e.target.closest('.ObservationsGridItem');
-        if (clickedObsElement) {
+        const clickedObsElement = e.target.closest(observationSelector());
+        if (clickedObsElement && observationElementId(clickedObsElement)) {
             // Allow Ctrl+click (or Cmd+click on Mac) to open the identify modal even in bulk mode
             if (e.ctrlKey || e.metaKey) {
                 // Don't prevent default - let the normal click behavior open the modal
@@ -3695,7 +3715,7 @@ document.body.addEventListener('click', (e) => {
             e.preventDefault();
             e.stopPropagation();
 
-            const observationId = clickedObsElement.querySelector('a[href^="/observations/"]')?.href.split('/').pop();
+            const observationId = observationElementId(clickedObsElement);
             if (!observationId) {
                 console.warn("Could not find observation ID for clicked item.", clickedObsElement);
                 return;
@@ -3716,7 +3736,7 @@ document.body.addEventListener('click', (e) => {
                     // This implementation ensures all items in the range become selected.
                     for (let i = start; i <= end; i++) {
                         const obsInRange = allObsElements[i];
-                        const idInRange = obsInRange.querySelector('a[href^="/observations/"]')?.href.split('/').pop();
+                        const idInRange = observationElementId(obsInRange);
                         if (idInRange) {
                             if (!selectedObservations.has(idInRange)) { // Add to set if not already there
                                 selectedObservations.add(idInRange);
@@ -3762,11 +3782,7 @@ function toggleSingleObservationSelection(element, observationId) {
 }
 
 function updateSelectedObservations() {
-    const visibleObservations = new Set(
-        Array.from(getObservationElements()).map(obs => 
-            obs.querySelector('a[href^="/observations/"]')?.href.split('/').pop()
-        ).filter(Boolean)
-    );
+    const visibleObservations = new Set(getObservationElements().map(observationElementId));
 
     const toRemove = [];
     for (const id of selectedObservations) {
@@ -3777,7 +3793,10 @@ function updateSelectedObservations() {
 
     toRemove.forEach(id => selectedObservations.delete(id));
 
+    if (bulkActionModeEnabled) updateVisualSelection();
     if (toRemove.length > 0) {
+        updateBulkActionButtons();
+        updateModalTitle();
         debugLog(`Removed ${toRemove.length} observations from selection due to filter change`);
     }
 }
@@ -5215,7 +5234,7 @@ function updateBulkActionButtons() {
             gap: 5px;
         `;
         
-        if (gridInfo.forSet(currentSet).length) {
+        if (!isExplorePage() && gridInfo.forSet(currentSet).length) {
             secondRowWrapper.appendChild(createBulkActionButton('Select by value', () => {
                 gridInfo.openPicker(selectedObservations, ids => {
                     selectedObservations = new Set(ids);
@@ -5255,7 +5274,7 @@ function delay(ms) {
 
 function clearSelection() {
     selectedObservations.clear();
-    getObservationElements().forEach(obs => obs.classList.remove('selected'));
+    document.querySelectorAll('.inathelper-selected').forEach(obs => obs.classList.remove('inathelper-selected'));
     updateBulkActionButtons();
     updateModalTitle();
     debugLog('Selection cleared');
@@ -5492,12 +5511,11 @@ function highlightObservationsWithExistingValues(observationsWithValues, selecte
     overlay.id = 'warning-icons-overlay';
     document.body.appendChild(overlay);
 
+    const elementsById = new Map(getObservationElements().map(el => [observationElementId(el), el]));
     function updateIconPositions() {
         overlay.querySelectorAll('.observation-warning-icon').forEach(icon => {
             const observationId = icon.dataset.observationId;
-            const observationElement = document.querySelector(
-                `.ObservationsGridItem a[href$="/observations/${observationId}"]`
-            )?.closest('.ObservationsGridItem');
+            const observationElement = elementsById.get(String(observationId));
             
             if (observationElement) {
                 const rect = observationElement.getBoundingClientRect();
@@ -5508,9 +5526,7 @@ function highlightObservationsWithExistingValues(observationsWithValues, selecte
     }
 
     observationsWithValues.forEach(({ observationId, fieldValues }) => {
-        const observationElement = document.querySelector(
-            `.ObservationsGridItem a[href$="/observations/${observationId}"]`
-        )?.closest('.ObservationsGridItem');
+        const observationElement = elementsById.get(String(observationId));
 
         if (observationElement) {
             const rect = observationElement.getBoundingClientRect();
