@@ -1,4 +1,4 @@
-.ObservationsGridItem .inat-grid-info {
+:is(.ObservationsGridItem, .observation-grid-cell) .inat-grid-info {
     position: absolute;
     /* Leave the review banner above the badges, even if its label wraps. */
     bottom: var(--badge-bottom, 4px);
@@ -12,14 +12,14 @@
     gap: 3px;
     pointer-events: none;
 }
-.ObservationsGridItem .media:has(.inat-match, .photo-count) .inat-grid-info {
+:is(.ObservationsGridItem, .observation-grid-cell) :is(.media, a.photo):has(.inat-match, .photo-count) .inat-grid-info {
     --badge-bottom: 32px;
 }
-.ObservationsGridItem .inat-grid-text {
+:is(.ObservationsGridItem, .observation-grid-cell) .inat-grid-text {
     flex-basis: 100%;
     text-align: left;
 }
-.ObservationsGridItem .inat-grid-badge {
+:is(.ObservationsGridItem, .observation-grid-cell) .inat-grid-badge {
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -32,7 +32,7 @@
     pointer-events: auto;
 }
 
-.ObservationsGridItem .inat-grid-details {
+:is(.ObservationsGridItem, .observation-grid-cell) .inat-grid-details {
     background: #f6f8f6;
     color: #25382e;
     text-align: left;
@@ -41,23 +41,23 @@
     cursor: pointer;
     border-bottom: 1px solid #dfe6df;
 }
-.ObservationsGridItem .inat-grid-details > div {
+:is(.ObservationsGridItem, .observation-grid-cell) .inat-grid-details > div {
     display: grid;
     grid-template-columns: 14px minmax(0, 1fr);
     gap: 7px;
 }
-.ObservationsGridItem .inat-grid-details > div + div { margin-top: 5px; }
-.ObservationsGridItem .inat-grid-details .fa {
+:is(.ObservationsGridItem, .observation-grid-cell) .inat-grid-details > div + div { margin-top: 5px; }
+:is(.ObservationsGridItem, .observation-grid-cell) .inat-grid-details .fa {
     color: #51705b;
     text-align: center;
     line-height: 18px;
 }
-.ObservationsGridItem .inat-grid-details span {
+:is(.ObservationsGridItem, .observation-grid-cell) .inat-grid-details span {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
 
-.ObservationsGridItem .inat-match {
+:is(.ObservationsGridItem, .observation-grid-cell) .inat-match {
     position: absolute;
     bottom: 5px;
     left: 5px;
@@ -65,8 +65,8 @@
     gap: 3px;
     z-index: 0;
 }
-.ObservationsGridItem .media:has(.photo-count) .inat-match { left: 34px; }
-.ObservationsGridItem .inat-match span {
+:is(.ObservationsGridItem, .observation-grid-cell) :is(.media, a.photo):has(.photo-count) .inat-match { left: 34px; }
+:is(.ObservationsGridItem, .observation-grid-cell) .inat-match span {
     color: white;
     font: bold 13px/21px Arial, sans-serif;
     min-width: 23px;
@@ -76,6 +76,14 @@
     box-shadow: 0 1px 3px #0006;
     text-align: center;
 }
+/* Leave the lower corners free for Explore's avatar and photo count. */
+#result-grid a.photo .inat-grid-info {
+    top: 4px;
+    bottom: auto;
+    right: 4px;
+    max-height: calc(100% - 66px);
+}
+#result-grid a.photo .inat-match { bottom: 40px; }
 #inat-match-dialog {
     width: min(420px, 94vw);
     padding: 22px;

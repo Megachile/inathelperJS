@@ -23,6 +23,25 @@ describe('Identify grid info (#73)', () => {
         jest.useRealTimers();
     });
 
+    test('Explore paints the active grid, follows infinite scroll and keeps captions intact', async () => {
+        const card = id => '<div class="observation-grid-cell"><div class="thumbnail"><a class="photo" href="/observations/' +
+            id + '?filter=1"></a><div class="caption"></div></div></div>';
+        document.body.innerHTML = '<div results-grid class="ng-hide"><div id="result-grid">' + card(1) + '</div></div>';
+        grid.configure([entry('notes'), entry('date', 'full')]);
+        await tick();
+        expect(request).not.toHaveBeenCalled();
+        document.querySelector('[results-grid]').classList.remove('ng-hide');
+        await tick();
+        expect(document.querySelector('a.photo .inat-grid-badge').title).toContain('<img');
+        expect(document.querySelector('.caption + .inat-grid-details').textContent).toContain('2026-02-01');
+        document.querySelector('#result-grid').insertAdjacentHTML('beforeend', card(2));
+        await tick();
+        expect(document.querySelectorAll('.inat-grid-details')).toHaveLength(2);
+        expect(request).toHaveBeenCalledTimes(2);
+        grid.configure([]);
+        expect(document.querySelector('.inat-grid-details')).toBeNull();
+    });
+
     test('the editor restores saved choices and rejects malformed imports', () => {
         const editor = document.createElement('div');
         document.body.append(editor);

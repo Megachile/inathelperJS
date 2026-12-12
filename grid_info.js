@@ -1,4 +1,4 @@
-// Shared by the options editor and the Identify content script.
+// Shared by the options editor and the Identify and Explore grids.
 const gridInfo = (() => {
     const privacy = ['obscured', 'geoprivacy', 'taxon_geoprivacy'];
     const fields = {
@@ -180,7 +180,10 @@ const gridInfo = (() => {
         }
     }
 
-    const selector = '.ObservationsGridItem a.media[href^="/observations/"]';
+    const tileSelector = '.ObservationsGridItem, .observation-grid-cell';
+    // Explore keeps its grid mounted while the map or list is visible.
+    const selector = '.ObservationsGridItem a.media[href^="/observations/"], ' +
+        '[results-grid]:not(.ng-hide) #result-grid .observation-grid-cell a.photo[href^="/observations/"]';
     const cache = new Map();
     let entries = [];
     let options = preferences();
@@ -230,7 +233,7 @@ const gridInfo = (() => {
         if (!full) return link.append(strip);
 
         // Bulk selection handles plain clicks in capture. Forward remaining
-        // clicks to Identify's own link, including Ctrl/Cmd+click.
+        // clicks to the observation link, including Ctrl/Cmd+click.
         strip.addEventListener('click', event => {
             event.stopPropagation();
             link.dispatchEvent(new MouseEvent('click', {
@@ -238,7 +241,9 @@ const gridInfo = (() => {
                 metaKey: event.metaKey, shiftKey: event.shiftKey, altKey: event.altKey
             }));
         });
-        link.after(strip);
+        // Keep Explore's caption and observer avatar next to the photo.
+        if (link.matches('a.photo')) link.parentElement.append(strip);
+        else link.after(strip);
     }
 
     function pageRecords() {
@@ -420,11 +425,13 @@ const gridInfo = (() => {
             return;
         }
         pending = false;
+        const visible = new Set();
         const missing = new Set();
         const needed = new Set();
         for (const link of document.querySelectorAll(selector)) {
             const id = link.pathname.match(/^\/observations\/(\d+)\/?$/)?.[1];
             if (!id) continue;
+            visible.add(id);
             const badges = link.querySelector('.inat-grid-info');
             const details = link.parentElement.querySelector('.inat-grid-details');
             const record = cache.get(id);
@@ -465,12 +472,15 @@ const gridInfo = (() => {
                 if (needed.has('place')) record.set('placeName', obs?.place_guess);
                 cache.set(id, record);
             }
-            // Bound memory on long Identify sessions. Re-read the current DOM after
-            // the request, since paging or a set change may have happened meanwhile.
-            while (cache.size > 1200) cache.delete(cache.keys().next().value);
+            // Explore's infinite scroll can mount more than 1200 tiles. Evicting
+            // those records would fetch the same batches over and over.
+            for (const id of cache.keys()) {
+                if (cache.size <= 1200) break;
+                if (!visible.has(id)) cache.delete(id);
+            }
             pending = true;
         } catch (error) {
-            console.warn('Could not load Identify grid info', error);
+            console.warn('Could not load grid info', error);
         } finally {
             loading = false;
             if (pending && entries.length) schedule();
@@ -494,11 +504,14 @@ const gridInfo = (() => {
         document.querySelectorAll('.inat-grid-info, .inat-grid-details, .inat-match').forEach(strip => strip.remove());
         if (!entries.length) return;
         observer = new MutationObserver(changes => {
-            if (changes.some(change => change.target.closest?.('.ObservationsGridItem') ||
-                [...change.addedNodes, ...change.removedNodes].some(node => node.matches?.('.ObservationsGridItem') ||
-                    node.querySelector?.('.ObservationsGridItem')))) schedule();
+            if (changes.some(change => {
+                if (change.attributeName === 'class') return change.target.matches('[results-grid]');
+                return change.target.closest?.(tileSelector) ||
+                    [...change.addedNodes, ...change.removedNodes].some(node =>
+                        node.matches?.(tileSelector) || node.querySelector?.(tileSelector));
+            })) schedule();
         });
-        observer.observe(document.body, { childList: true, subtree: true, attributeFilter: ['href'] });
+        observer.observe(document.body, { childList: true, subtree: true, attributeFilter: ['href', 'class'] });
         schedule();
     }
 

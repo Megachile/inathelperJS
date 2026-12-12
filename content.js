@@ -3645,6 +3645,9 @@ function enableBulkActionMode() {
     const root = document.querySelector(isExplorePage() ? '#main-container' : '.ObservationsGrid');
     if (root) {
         bulkObserver = new MutationObserver(records => {
+            if (records.some(r => r.attributeName === 'class' && r.target.matches('[results-grid]'))) {
+                updateBulkActionButtons();
+            }
             if (records.some(r => (r.target.closest?.('#result-grid, #result-table, #obs, .ObservationsGrid') && r.attributeName !== 'class') ||
                 r.target.matches('[results-grid], [results-table], #observations-map'))) {
                 updateSelectedObservations();
@@ -5021,7 +5024,7 @@ function loadConfigurationSets() {
         }
 
 
-        if (location.pathname.startsWith('/observations/identify')) {
+        if (isExplorePage() || location.pathname.startsWith('/observations/identify')) {
             gridInfo.configure(gridInfo.forSet(currentSet), currentSet?.gridInfoOptions);
         }
 
@@ -5357,7 +5360,7 @@ function updateBulkActionButtons() {
             gap: 5px;
         `;
         
-        if (!isExplorePage() && gridInfo.forSet(currentSet).length) {
+        if (gridInfo.forSet(currentSet).length && (!isExplorePage() || document.querySelector('[results-grid]:not(.ng-hide)'))) {
             secondRowWrapper.appendChild(createBulkActionButton('Select by value', () => {
                 gridInfo.openPicker(selectedObservations, ids => {
                     selectedObservations = new Set(ids);

@@ -10,7 +10,7 @@ Once installed and configured, the extension lets you:
 
 - **Bind any iNat action to a keyboard shortcut or button** — annotations, observation fields, taxon IDs, comments, project additions, quality metrics, follows, "mark reviewed", copying field values between observations, adding to personal lists, and tagging.
 - **Run bulk actions** across many observations at once, with a single up-front prompt for any user-supplied values (e.g., "tag all 80 of these with X").
-- **Compare Identify thumbnails** with notes, dates, observers, places, positional accuracy, observation fields, annotations and media counts. In Options, choose a configuration set and expand **Grid info on Identify**. For each field, choose **Icon** or **Short text** on the photo, or **Full details** below it. Taxon observation fields show scientific names. All fields start off.
+- **Compare Identify and Explore thumbnails** with notes, dates, observers, places, positional accuracy, observation fields, annotations and media counts. In Options, choose a configuration set and expand **Grid info on Identify and Explore**. For each field, choose **Icon** or **Short text** on the photo, or **Full details** below it. Taxon observation fields show scientific names. All fields start off.
 - **Build complex Identify-page URLs** through the included Advanced Filter URL Generator — quality grade, taxon categories, geographic filters, place IDs, and more.
 
 Configuration lives on the options page. Multiple "configuration sets" let you swap entire button layouts depending on what kind of work you're doing.
@@ -23,9 +23,9 @@ On an individual observation page, choose **Select multiple** or Shift-click the
 
 Open **Explore** and choose **Enable Bulk Action Mode** (Alt+M). Click observations in the grid, list, or map sidebar. Shift-click selects a range. **Select All** includes only results loaded in the active view, including those scrolled out of sight. Click a configured action button to open the confirmation dialog with that action selected, or use **Choose an action**. Clicking an action before enabling bulk mode starts selection. Ctrl/Cmd-click preserves normal link behavior.
 
-### Compare observations on Identify
+### Compare observations on Identify and Explore
 
-In **Grid info on Identify**, use **Simple** to choose what appears. In **Advanced**, search for an observation field by name or #ID to limit the display to that field. Add more fields as needed. Removing the last filter restores all observation fields.
+In **Grid info on Identify and Explore**, use **Simple** to choose what appears. In **Advanced**, search for an observation field by name or #ID to limit the display to that field. Add more fields as needed. Removing the last filter restores all observation fields.
 
 For example, add a host plant field and choose it under **Color matching observations by**. Repeated host values get the same number and color on this page. The numbers can change when you page through results. Dates match by observed day, and places match by the displayed place name.
 
