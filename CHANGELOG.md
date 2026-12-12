@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.6.0] - 2026-12-12
+
+### Added
+- Explore now supports configured action buttons and bulk selection in the grid, list and map sidebar. The grid also uses your Identify grid info settings, matching colors and Select by value (#79).
+- Use Select multiple or Shift-click to queue buttons on Identify, Explore and individual observations. Enter applies them in selection order and Esc clears pending buttons (#80).
+
+### Fixed
+- Bulk results distinguish repeated actions. Undo excludes failed and skipped actions and restores the original tag list once.
+- Field prompts finish before writes begin. Canceling a prompt leaves the batch untouched. Safe Mode checks and the selected observations stay consistent through confirmation.
+- Parallel updates to personal lists in the same tab no longer drop observations.
+
 ## [3.5.1] - 2026-12-12
 
 ### Fixed
@@ -267,7 +278,8 @@ First tagged release as a standalone repository. The tool itself — previously 
 
 Initial port of the existing tool from the Phenology repo into its own standalone repository. Used in unpacked / dev-install form by existing users while release-prep work was completed for 3.1.
 
-[Unreleased]: https://github.com/Megachile/inathelperJS/compare/v3.5.1...HEAD
+[Unreleased]: https://github.com/Megachile/inathelperJS/compare/v3.6.0...HEAD
+[3.6.0]: https://github.com/Megachile/inathelperJS/releases/tag/v3.6.0
 [3.5.1]: https://github.com/Megachile/inathelperJS/releases/tag/v3.5.1
 [3.5.0]: https://github.com/Megachile/inathelperJS/commit/bafd9a0
 [3.2.3]: https://github.com/Megachile/inathelperJS/releases/tag/v3.2.3
