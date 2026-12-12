@@ -1,13 +1,23 @@
 .ObservationsGridItem .inat-grid-info {
     position: absolute;
-    top: 4px;
+    /* Leave the review banner above the badges, even if its label wraps. */
+    bottom: var(--badge-bottom, 4px);
+    max-height: calc(100% - 36px - var(--badge-bottom, 4px));
+    overflow-y: auto;
     left: 4px;
     right: 32px;
-    z-index: 2;
+    z-index: 0;
     display: flex;
     flex-wrap: wrap;
     gap: 3px;
     pointer-events: none;
+}
+.ObservationsGridItem .media:has(.inat-match, .photo-count) .inat-grid-info {
+    --badge-bottom: 32px;
+}
+.ObservationsGridItem .inat-grid-text {
+    flex-basis: 100%;
+    text-align: left;
 }
 .ObservationsGridItem .inat-grid-badge {
     max-width: 100%;
@@ -53,8 +63,9 @@
     left: 5px;
     display: flex;
     gap: 3px;
-    z-index: 2;
+    z-index: 0;
 }
+.ObservationsGridItem .media:has(.photo-count) .inat-match { left: 34px; }
 .ObservationsGridItem .inat-match span {
     color: white;
     font: bold 13px/21px Arial, sans-serif;

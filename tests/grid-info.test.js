@@ -123,6 +123,8 @@ describe('Identify grid info (#73)', () => {
         grid.configure(grid.forSet({ gridInfo: fields, gridInfoFull: false }));
         await tick();
         expect(document.querySelector('.inat-grid-details')).toBeNull();
+        expect(badges()[0].classList.contains('inat-grid-text')).toBe(false);
+        expect(badges()[1].classList.contains('inat-grid-text')).toBe(true);
         expect(badges()[0].textContent).toBe('');
         expect(badges()[1].textContent).toContain('2026-01-01');
         expect(request).toHaveBeenCalledTimes(1);

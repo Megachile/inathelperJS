@@ -219,7 +219,10 @@ const gridInfo = (() => {
                 row.className = 'inat-grid-badge';
                 row.title = fields[field][0] + ': ' + text;
                 row.setAttribute('aria-label', row.title);
-                if (mode === 'text') row.append(' ' + text.replaceAll('\n', ' \u00b7 '));
+                if (mode === 'text') {
+                    row.classList.add('inat-grid-text');
+                    row.append(' ' + text.replaceAll('\n', ' \u00b7 '));
+                }
             }
             strip.append(row);
         }

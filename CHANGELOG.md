@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.5.1] - 2026-12-12
+
+### Fixed
+- Short text now stacks at the bottom left of Identify thumbnails, leaving Mark as Reviewed clickable after switching display modes (#78).
+
 ## [3.5.0] - 2026-12-11
 
 ### Added
@@ -262,7 +267,9 @@ First tagged release as a standalone repository. The tool itself — previously 
 
 Initial port of the existing tool from the Phenology repo into its own standalone repository. Used in unpacked / dev-install form by existing users while release-prep work was completed for 3.1.
 
-[Unreleased]: https://github.com/Megachile/inathelperJS/compare/v3.2.3...HEAD
+[Unreleased]: https://github.com/Megachile/inathelperJS/compare/v3.5.1...HEAD
+[3.5.1]: https://github.com/Megachile/inathelperJS/releases/tag/v3.5.1
+[3.5.0]: https://github.com/Megachile/inathelperJS/commit/bafd9a0
 [3.2.3]: https://github.com/Megachile/inathelperJS/releases/tag/v3.2.3
 [3.2.2]: https://github.com/Megachile/inathelperJS/releases/tag/v3.2.2
 [3.2.1]: https://github.com/Megachile/inathelperJS/releases/tag/v3.2.1
