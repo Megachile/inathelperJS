@@ -15,6 +15,10 @@ Once installed and configured, the extension lets you:
 
 Configuration lives on the options page. Multiple "configuration sets" let you swap entire button layouts depending on what kind of work you're doing.
 
+### Apply several buttons to one observation
+
+On an individual observation page, choose **Select multiple** or Shift-click the first action. Click buttons to select or deselect them. Press **Enter** or click **Apply** to run them in selection order. **Esc** cancels before submission. Normal clicks outside selection mode still run immediately. If refresh is enabled, the page refreshes once after all actions succeed.
+
 ### Bulk actions on Explore
 
 Open **Explore** and choose **Enable Bulk Action Mode** (Alt+M). Click observations in the grid, list, or map sidebar. Shift-click selects a range. **Select All** includes only results loaded in the active view, including those scrolled out of sight. Use **Choose an action** to apply a configured button. Ctrl/Cmd-click preserves normal link behavior.

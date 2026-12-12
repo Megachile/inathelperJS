@@ -263,6 +263,7 @@ function getShortcutKey(event) {
 
 // In content.js
 function handleAllShortcuts(event) {
+    if (handleSelectionKey(event)) return;
     const shortcutKey = getShortcutKey(event);
     const activeElement = document.activeElement;
     const isTyping = activeElement.tagName === 'INPUT' || activeElement.tagName === 'TEXTAREA' || activeElement.isContentEditable;
@@ -403,6 +404,7 @@ function toggleButtonVisibility() {
     const container = document.getElementById('custom-extension-container');
     if (!container || !container.parentElement) return;
     const buttonDiv = container.parentElement;
+    resetButtonSelection();
     isButtonsVisible = !isButtonsVisible;
     buttonDiv.style.display = isButtonsVisible ? 'block' : 'none';
 }
@@ -688,7 +690,84 @@ gearButton.setAttribute('aria-label', gearButton.title);
 gearButton.setAttribute('aria-expanded', 'false');
 
 dragHandle.appendChild(moveGrip);
+const individualPage = /^\/observations\/\d+$/.test(location.pathname);
+const pendingButtons = new Map();
+let selectingButtons = false;
+let applyingSelection = false;
+const selectMultiple = document.createElement('button');
+selectMultiple.type = 'button';
+selectMultiple.id = 'inathelper-select-multiple';
+selectMultiple.title = 'Shift-click an action to start selecting. Enter applies, Esc cancels.';
+selectMultiple.hidden = true;
+if (individualPage) dragHandle.appendChild(selectMultiple);
 dragHandle.appendChild(gearButton);
+
+function renderSelection() {
+    selectMultiple.disabled = applyingSelection;
+    selectMultiple.setAttribute('aria-pressed', String(selectingButtons));
+    selectMultiple.textContent = applyingSelection ? 'Applying...'
+        : pendingButtons.size ? 'Apply ' + pendingButtons.size + ' (Enter)'
+        : selectingButtons ? 'Cancel selection' : 'Select multiple';
+}
+
+function resetButtonSelection() {
+    pendingButtons.forEach((config, button) => button.removeAttribute('aria-pressed'));
+    pendingButtons.clear();
+    selectingButtons = false;
+    renderSelection();
+}
+
+function togglePendingButton(button, config) {
+    selectingButtons = true;
+    if (pendingButtons.has(button)) {
+        pendingButtons.delete(button);
+        button.removeAttribute('aria-pressed');
+    } else {
+        pendingButtons.set(button, config);
+        button.setAttribute('aria-pressed', 'true');
+    }
+    renderSelection();
+}
+
+async function applyPendingButtons() {
+    if (applyingSelection || !pendingButtons.size) return;
+    const entries = Array.from(pendingButtons);
+    applyingSelection = true;
+    resetButtonSelection();
+    try {
+        await runActionButtons(entries);
+    } finally {
+        applyingSelection = false;
+        renderSelection();
+    }
+}
+
+selectMultiple.onclick = () => {
+    if (editModeEnabled) return;
+    if (pendingButtons.size) return applyPendingButtons();
+    selectingButtons = !selectingButtons;
+    renderSelection();
+};
+renderSelection();
+
+function handleSelectionKey(event) {
+    if (event.repeat && event.key === 'Enter' && buttonContainer.contains(document.activeElement)) {
+        event.preventDefault();
+        return true;
+    }
+    if (!individualPage || (!selectingButtons && !applyingSelection) ||
+        event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey ||
+        event.altKey || event.shiftKey || !['Enter', 'Escape'].includes(event.key)) return false;
+    const focus = document.activeElement;
+    if (focus !== document.body && focus !== selectMultiple && !buttonContainer.contains(focus)) return false;
+    if (event.key === 'Enter' && !pendingButtons.size && !applyingSelection) return false;
+    event.preventDefault();
+    if (!event.repeat && !applyingSelection) {
+        if (event.key === 'Escape') resetButtonSelection();
+        else applyPendingButtons();
+    }
+    return true;
+}
 buttonDiv.insertBefore(dragHandle, buttonContainer);
 
 // Gear toggles the menu; click-away closes it.
@@ -1621,6 +1700,24 @@ style.textContent += `
   #custom-extension-container.scrollable {
       overflow: auto;
       overscroll-behavior: contain;
+  }
+  #inathelper-select-multiple {
+      background: #fff;
+      color: #344054;
+      border: 1px solid #a6adb5;
+      border-radius: 5px;
+      padding: 3px 7px;
+      font: 13px/1.3 sans-serif;
+      cursor: pointer;
+  }
+  #inathelper-select-multiple[aria-pressed="true"],
+  #custom-extension-container .button-ph button[aria-pressed="true"] {
+      background: #12598b !important;
+      color: white !important;
+      box-shadow: inset 0 0 0 2px #83d5ff;
+  }
+  #custom-extension-container .button-ph button[aria-pressed="true"]::before {
+      content: '? ';
   }
   #button-drag-handle {
       display: flex;
@@ -2657,6 +2754,7 @@ function createDynamicButtons() {
         customButtons = currentSet.buttons;
         debugLog('Retrieved customButtons from current set:', customButtons);
         customShortcuts = [];
+        resetButtonSelection();
         buttonContainer.innerHTML = ''; // Clear existing buttons
 
         // Remove any existing sort button container
@@ -2830,6 +2928,7 @@ function createDynamicButtons() {
         });
 
         const hasVisibleButtons = orderedButtons.some(isVisibleActionButton);
+        selectMultiple.hidden = !hasVisibleButtons;
         buttonDiv.classList.toggle('empty-set', !hasVisibleButtons);
         if (!hasVisibleButtons) {
             const placeholder = document.createElement('button');
@@ -2921,6 +3020,7 @@ function createEditLayoutButton() {
 let editModeEnabled = false;
 
 function toggleEditMode() {
+    resetButtonSelection();
     editModeEnabled = !editModeEnabled;
     const editLayoutButton = document.getElementById('edit-layout-button');
     const container = document.getElementById('custom-extension-container');
@@ -2983,104 +3083,14 @@ function createButton(config) {
     }
     
     button.onclick = function(e) {
-      const currentButtonConfig = config; 
-
-        animateButton(this);
-        performActions(currentButtonConfig.actions) 
-            .then((resultsArray) => { 
-                let allSuccessfulInBatch = true;
-                let sawDisagreement = false;
-                let warningsToShow = [];
-
-                resultsArray.forEach(result => {
-                    // Succeeded, but only as a downvote of a conflicting annotation —
-                    // the configured annotation was never added (#59). Flag it so the
-                    // button flashes amber instead of green; users adding annotations by
-                    // keyboard shortcut can't see the annotation tab to notice otherwise.
-                    if (result.success && result.downvotedOnly) {
-                        sawDisagreement = true;
-                        // controlledTerms is a hardcoded subset, so an annotation iNat
-                        // knows but we don't would render as "Unknown". Fall back to the
-                        // raw id rather than printing that twice in one sentence.
-                        const nameOr = (valueId) => {
-                            const n = getAnnotationValueName(result.disagreedAttributeId, valueId);
-                            return n === 'Unknown' ? `value ${valueId}` : n;
-                        };
-                        const attrName = getAnnotationFieldName(result.disagreedAttributeId);
-                        const existingName = nameOr(result.disagreedValueId);
-                        const intendedName = nameOr(result.intendedValueId);
-                        warningsToShow.push(
-                            `${attrName}: could not add "${intendedName}" because "${existingName}" is already there ` +
-                            `and isn't yours to replace. Your click was recorded as a downvote of "${existingName}" only.`
-                        );
-                    }
-
-                    if (!result.success) {
-                        allSuccessfulInBatch = false;
-                        // The results modal at the end of the bulk flow surfaces all
-                        // failures with a clean message; this is just for debug tracing.
-                        debugLog('Action failed:', safeErrorString(result));
-                        
-                        if (result.action === 'addToProject' || (result.projectId && result.reason)) {
-                            // Find the original project action config to get the projectName
-                            const projectActionConfig = currentButtonConfig.actions.find(
-                                action => action.type === 'addToProject' && action.projectId === result.projectId
-                            );
-                            const displayProjectName = projectActionConfig ? projectActionConfig.projectName : result.projectId;
-
-                            if (result.requiresWarning) { 
-                                warningsToShow.push(`Observation ${result.observationId || currentObservationId}: ${result.message} (Project: "${displayProjectName}")`);
-                            } else if (result.reason === 'addition_failed_api_logic' || result.reason === 'addition_failed_network_or_http') {
-                                let specificApiErrors = "Could not determine specific reason from API.";
-                                if (result.message && typeof result.message === 'string') {
-                                    try {
-                                        const jsonErrorMatch = result.message.match(/body: (\{.*\})/s);
-                                        if (jsonErrorMatch && jsonErrorMatch[1]) {
-                                            const errorBody = JSON.parse(jsonErrorMatch[1]);
-                                            if (errorBody.error && errorBody.error.original && Array.isArray(errorBody.error.original.errors)) {
-                                                specificApiErrors = errorBody.error.original.errors.join('; ');
-                                            } else if (errorBody.error && typeof errorBody.error === 'string') {
-                                                specificApiErrors = errorBody.error;
-                                            }
-                                        } else {
-                                            specificApiErrors = result.message.length > 100 ? result.message.substring(0, 97) + "..." : result.message;
-                                        }
-                                    } catch (parseError) {
-                                        console.warn("Could not parse detailed API error from message for project addition failure:", parseError, result.message);
-                                        specificApiErrors = result.message.length > 100 ? result.message.substring(0, 97) + "..." : result.message; 
-                                    }
-                                }
-                                warningsToShow.push(`Obs. ${result.observationId || currentObservationId}: Failed to add to project "${displayProjectName}". Reasons: ${specificApiErrors}`);
-                            } else if (result.reason === 'not_in_project' && currentButtonConfig.actions.some(a => a.type === 'addToProject' && a.remove && a.projectId === result.projectId)) {
-                                warningsToShow.push(`Observation ${result.observationId || currentObservationId}: Not in project "${displayProjectName}", so removal had no effect.`);
-                            } else if (result.reason === 'already_member' && currentButtonConfig.actions.some(a => a.type === 'addToProject' && !a.remove && a.projectId === result.projectId)) {
-                                warningsToShow.push(`Observation ${result.observationId || currentObservationId}: Already a member of project "${displayProjectName}".`);
-                            }
-                        } else if (result.error) {
-                             warningsToShow.push(`Action failed: ${getCleanErrorMessage(result.error)}`);
-                        }
-                    }
-                });
-
-                animateButtonResult(this, !allSuccessfulInBatch ? 'failure'
-                                        : sawDisagreement ? 'warning'
-                                        : 'success');
-
-                if (warningsToShow.length > 0) {
-                    displayWarning(warningsToShow.join('\n')); 
-                }
-
-                if (allSuccessfulInBatch && refreshEnabled) {
-                    refreshObservation().catch(err => console.error("Refresh after single action failed:", err));
-                }
-            })
-            .catch(error => {
-                console.error('Error performing actions for single button:', error);
-                animateButtonResult(this, false);
-                displayWarning(`Error: ${error.message}`); 
-            });
+        if (editModeEnabled || applyingSelection) return;
+        if (individualPage && (selectingButtons || e.shiftKey)) {
+            if (!config.buttonHidden) togglePendingButton(this, config);
+            return;
+        }
+        runActionButtons([[this, config]]);
     };
-    
+
     buttonWrapper.style.display = config.buttonHidden ? 'none' : 'inline-block';
     buttonContainer.appendChild(buttonWrapper);
     if (config.shortcut) {
@@ -3094,6 +3104,112 @@ function createButton(config) {
         });
     }
     debugLog("Button created and added to DOM:", buttonWrapper.outerHTML);
+}
+
+function showButtonOutcome(button, currentButtonConfig, resultsArray, warningsToShow) {
+    let allSuccessfulInBatch = true;
+    if (!resultsArray.length || resultsArray.length !== currentButtonConfig.actions.length) allSuccessfulInBatch = false;
+    let sawDisagreement = false;
+
+    resultsArray.forEach(result => {
+        // Succeeded, but only as a downvote of a conflicting annotation —
+        // the configured annotation was never added (#59). Flag it so the
+        // button flashes amber instead of green; users adding annotations by
+        // keyboard shortcut can't see the annotation tab to notice otherwise.
+        if (result.success && result.downvotedOnly) {
+            sawDisagreement = true;
+            // controlledTerms is a hardcoded subset, so an annotation iNat
+            // knows but we don't would render as "Unknown". Fall back to the
+            // raw id rather than printing that twice in one sentence.
+            const nameOr = (valueId) => {
+                const n = getAnnotationValueName(result.disagreedAttributeId, valueId);
+                return n === 'Unknown' ? `value ${valueId}` : n;
+            };
+            const attrName = getAnnotationFieldName(result.disagreedAttributeId);
+            const existingName = nameOr(result.disagreedValueId);
+            const intendedName = nameOr(result.intendedValueId);
+            warningsToShow.push(
+                `${attrName}: could not add "${intendedName}" because "${existingName}" is already there ` +
+                `and isn't yours to replace. Your click was recorded as a downvote of "${existingName}" only.`
+            );
+        }
+
+        if (!result.success) {
+            allSuccessfulInBatch = false;
+            // The results modal at the end of the bulk flow surfaces all
+            // failures with a clean message; this is just for debug tracing.
+            debugLog('Action failed:', safeErrorString(result));
+
+            if (result.action === 'addToProject' || (result.projectId && result.reason)) {
+                // Find the original project action config to get the projectName
+                const projectActionConfig = currentButtonConfig.actions.find(
+                    action => action.type === 'addToProject' && action.projectId === result.projectId
+                );
+                const displayProjectName = projectActionConfig ? projectActionConfig.projectName : result.projectId;
+
+                if (result.requiresWarning) {
+                    warningsToShow.push(`Observation ${result.observationId || currentObservationId}: ${result.message} (Project: "${displayProjectName}")`);
+                } else if (result.reason === 'addition_failed_api_logic' || result.reason === 'addition_failed_network_or_http') {
+                    let specificApiErrors = "Could not determine specific reason from API.";
+                    if (result.message && typeof result.message === 'string') {
+                        try {
+                            const jsonErrorMatch = result.message.match(/body: (\{.*\})/s);
+                            if (jsonErrorMatch && jsonErrorMatch[1]) {
+                                const errorBody = JSON.parse(jsonErrorMatch[1]);
+                                if (errorBody.error && errorBody.error.original && Array.isArray(errorBody.error.original.errors)) {
+                                    specificApiErrors = errorBody.error.original.errors.join('; ');
+                                } else if (errorBody.error && typeof errorBody.error === 'string') {
+                                    specificApiErrors = errorBody.error;
+                                }
+                            } else {
+                                specificApiErrors = result.message.length > 100 ? result.message.substring(0, 97) + "..." : result.message;
+                            }
+                        } catch (parseError) {
+                            console.warn("Could not parse detailed API error from message for project addition failure:", parseError, result.message);
+                            specificApiErrors = result.message.length > 100 ? result.message.substring(0, 97) + "..." : result.message;
+                        }
+                    }
+                    warningsToShow.push(`Obs. ${result.observationId || currentObservationId}: Failed to add to project "${displayProjectName}". Reasons: ${specificApiErrors}`);
+                } else if (result.reason === 'not_in_project' && currentButtonConfig.actions.some(a => a.type === 'addToProject' && a.remove && a.projectId === result.projectId)) {
+                    warningsToShow.push(`Observation ${result.observationId || currentObservationId}: Not in project "${displayProjectName}", so removal had no effect.`);
+                } else if (result.reason === 'already_member' && currentButtonConfig.actions.some(a => a.type === 'addToProject' && !a.remove && a.projectId === result.projectId)) {
+                    warningsToShow.push(`Observation ${result.observationId || currentObservationId}: Already a member of project "${displayProjectName}".`);
+                }
+            } else if (result.error) {
+                 warningsToShow.push(`Action failed: ${getCleanErrorMessage(result.error)}`);
+            }
+        }
+    });
+
+    animateButtonResult(button, !allSuccessfulInBatch ? 'failure'
+                            : sawDisagreement ? 'warning'
+                            : 'success');
+    return allSuccessfulInBatch;
+}
+
+// Submit one ordered action list so prevention, restoration and refresh happen once.
+async function runActionButtons(entries) {
+    entries.forEach(([button]) => animateButton(button));
+    try {
+        const results = await performActions(entries.flatMap(([, config]) => config.actions));
+        const warningsToShow = [];
+        let offset = 0;
+        let allSuccessfulInBatch = true;
+        for (const [button, config] of entries) {
+            const end = offset + config.actions.length;
+            const success = showButtonOutcome(button, config, results.slice(offset, end), warningsToShow);
+            allSuccessfulInBatch = allSuccessfulInBatch && success;
+            offset = end;
+        }
+        if (warningsToShow.length) displayWarning(warningsToShow.join('\n'));
+        if (allSuccessfulInBatch && refreshEnabled) {
+            refreshObservation().catch(err => console.error('Refresh after actions failed:', err));
+        }
+    } catch (error) {
+        console.error('Error performing actions:', error);
+        entries.forEach(([button]) => animateButtonResult(button, false));
+        displayWarning('Error: ' + error.message);
+    }
 }
 
 function formatShortcut(shortcut) {
