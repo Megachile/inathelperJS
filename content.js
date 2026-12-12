@@ -264,10 +264,10 @@ function getShortcutKey(event) {
 
 // In content.js
 function handleAllShortcuts(event) {
-    if (applyingSelection) return;
+    if (applyingSelection || document.querySelector('dialog[open]')) return;
     const shortcutKey = getShortcutKey(event);
     const activeElement = document.activeElement;
-    const isTyping = activeElement.tagName === 'INPUT' || activeElement.tagName === 'TEXTAREA' || activeElement.isContentEditable;
+    const isTyping = activeElement.matches('input, textarea, select') || activeElement.isContentEditable;
 
     // Alt+M for bulk action mode toggle is always available
     if (event.altKey && !event.ctrlKey && !event.shiftKey && shortcutKey === 'm' && document.getElementById('bulk-action-container')) {
@@ -748,6 +748,8 @@ async function applyPendingButtons() {
         return;
     }
     const entries = Array.from(pendingButtons);
+    // Don't leave Enter focused on an action that becomes immediate after submission.
+    if (buttonContainer.contains(document.activeElement)) document.activeElement.blur();
     applyingSelection = true;
     resetButtonSelection();
     try {
@@ -1331,7 +1333,7 @@ async function addComment(observationId, commentBody) {
     }
 }
 
-async function addTag(observationId, tagText) {
+async function addTag(observationId, tagText, addedTags = []) {
     if (!observationId) {
         return { success: false, error: 'No observation ID provided' };
     }
@@ -1357,6 +1359,12 @@ async function addTag(observationId, tagText) {
 
         const existingTags = observation.tags ? observation.tags.map(t => typeof t === 'string' ? t : t.name || t) : [];
 
+        // A read immediately after a tag PUT can lag. Preserve tags already
+        // written by this batch when composing the next replacement list.
+        for (const added of addedTags) {
+            if (!existingTags.some(t => t.toLowerCase() === added.toLowerCase())) existingTags.push(added);
+        }
+
         // Check if tag already exists
         if (existingTags.some(t => t.toLowerCase() === tagText.trim().toLowerCase())) {
             debugLog(`Tag "${tagText}" already exists on observation ${observationId}`);
@@ -1381,6 +1389,7 @@ async function addTag(observationId, tagText) {
 
         if (response.ok) {
             debugLog(`Tag "${tagText}" added to observation ${observationId}`);
+            addedTags.push(tagText.trim());
             return { success: true, previousTags: existingTags };
         } else {
             const errorData = await response.json().catch(() => ({}));
@@ -2125,6 +2134,23 @@ function clearObservationId() {
     debugLog('Observation ID cleared');
 }
 
+// Resolve all prompts before any writes. Cancelling a later prompt must not
+// leave earlier buttons applied, or mutate values on the saved buttons.
+async function resolveActionPrompts(actions) {
+    const resolved = [];
+    for (const action of actions) {
+        if (action.type !== 'observationField' || !action.promptForValue) {
+            resolved.push(action);
+            continue;
+        }
+        const input = await showFieldPromptModal(action.fieldName, action.fieldDatatype || '',
+            action.fieldAllowedValues || '', action.displayValue || action.fieldValue || '');
+        if (!input) return null;
+        resolved.push({ ...action, fieldValue: input.value, displayValue: input.displayValue, promptForValue: false });
+    }
+    return resolved;
+}
+
 async function performActions(actions, expectedId) {
     const observationId = await ensureCorrectObservationId();
     if (expectedId && expectedId !== observationId) {
@@ -2136,14 +2162,21 @@ async function performActions(actions, expectedId) {
         return [];
     }
 
+    actions = await resolveActionPrompts(actions);
+    if (!actions) return [];
+    if (actionTarget() !== observationId) {
+        displayWarning('Observation changed. No actions were applied.');
+        return [];
+    }
+
     // Get original states BEFORE actions
     const originalStates = await handleFollowAndReviewPrevention(observationId, actions, []);
 
     const results = [];
     try {
-        // Perform all actions
+        const addedTags = [];
         for (const action of actions) {
-            const result = await performSingleAction(action, observationId);
+            const result = await performSingleAction(action, observationId, addedTags);
             results.push(result);
         }
 
@@ -2368,6 +2401,11 @@ function showFieldPromptModal(fieldName, fieldDatatype, fieldAllowedValues, defa
         };
 
         dialog.addEventListener('keydown', (e) => {
+            if (e.isComposing || (e.target === cancelBtn && e.key === 'Enter')) return;
+            if (e.repeat && e.key === 'Enter') {
+                e.preventDefault();
+                return;
+            }
             if (e.key === 'Escape') {
                 e.preventDefault();
                 cleanup();
@@ -2390,7 +2428,7 @@ function showFieldPromptModal(fieldName, fieldDatatype, fieldAllowedValues, defa
     });
 }
 
-async function performSingleAction(action, observationId) {
+async function performSingleAction(action, observationId, addedTags, checkedField) {
     switch (action.type) {
         case 'follow':
             const followState = await makeAPIRequest(`/observations/${observationId}/subscriptions`);
@@ -2399,7 +2437,7 @@ async function performSingleAction(action, observationId) {
             
             if (isCurrentlyFollowed === shouldBeFollowed) {
                 debugLog(`Observation ${observationId} already in desired follow state:`, shouldBeFollowed);
-                return { success: true, message: 'Already in desired state' };
+                return { success: true, noActionNeeded: true, message: 'Already in desired state' };
             }
             
             return toggleFollowObservation(observationId, shouldBeFollowed);
@@ -2439,22 +2477,9 @@ async function performSingleAction(action, observationId) {
                 return { success: false, error: safeErrorString(error) };
             }
             case 'observationField':
-                // Prompt for value at runtime if configured
-                if (action.promptForValue) {
-                    const modalResult = await showFieldPromptModal(
-                        action.fieldName,
-                        action.fieldDatatype || '',
-                        action.fieldAllowedValues || '',
-                        action.displayValue || action.fieldValue || ''
-                    );
-                    if (modalResult === null) {
-                        return { success: false, error: 'User cancelled value input', noActionNeeded: true };
-                    }
-                    action.fieldValue = modalResult.value;
-                    action.displayValue = modalResult.displayValue;
-                }
                 // Check if value is identical before calling addObservationField ---
-                const existingValueDetails = await getFieldValueDetails(observationId, action.fieldId);
+                const existingValueDetails = checkedField === undefined
+                    ? await getFieldValueDetails(observationId, action.fieldId) : checkedField;
                 const existingValue = existingValueDetails ? (existingValueDetails.displayValue || existingValueDetails.value) : null;
                 const proposedValue = action.fieldValue; // This is the ID for taxon, or direct value for others
                 const proposedDisplayValue = action.displayValue || action.fieldValue; // This is for comparison with displayValue
@@ -2539,7 +2564,7 @@ async function performSingleAction(action, observationId) {
         case 'addToList':
             return addOrRemoveObservationFromList(observationId, action.listId, action.remove);
         case 'addTag':
-            return addTag(observationId, action.tagText);
+            return addTag(observationId, action.tagText, addedTags);
         default:
             // Return a proper failure object rather than undefined — a bare
             // Promise.resolve() resolves to undefined, and the bulk loop then throws
@@ -2598,9 +2623,9 @@ function generateUndoRecord(preliminaryUndoRecord, results, overwrittenValues) {
     finalUndoRecord.overwrittenValues = overwrittenValues; // Store overwritten values
 
     results.forEach(result => {
-        if (result.success) {
+        if (result.success && !result.noActionNeeded) {
             const observationId = result.observationId;
-            if (preliminaryUndoRecord.observations[observationId]) {
+            if (preliminaryUndoRecord.observations[observationId]?.undoActions.length) {
                 finalUndoRecord.observations[observationId] = preliminaryUndoRecord.observations[observationId];
                 // Add overwritten values info if it exists
                 if (overwrittenValues[observationId]) {
@@ -3968,7 +3993,7 @@ function updateSelectedObservations() {
 }
 
 
-async function executeBulkAction(selectedActionConfig, modal, isCancelledFunc, observationIds = Array.from(selectedObservations)) {
+async function executeBulkAction(selectedActionConfig, modal, isCancelledFunc, observationIds = Array.from(selectedObservations), confirmedSafeMode) {
     const totalObservations = observationIds.length;
     let processedObservations = 0;
     const allActionResults = [];
@@ -3981,40 +4006,9 @@ async function executeBulkAction(selectedActionConfig, modal, isCancelledFunc, o
         return isCancelledFunc() || modal.dataset.cancelled === 'true';
     };
 
-    // For any "prompt for value at runtime" observation field actions, ask once
-    // up front and apply the same value to every observation. Clone the action
-    // set so the user's saved button config isn't mutated by this run.
-    const promptIndices = selectedActionConfig.actions.reduce((acc, action, idx) => {
-        if (action.type === 'observationField' && action.promptForValue) acc.push(idx);
-        return acc;
-    }, []);
-    if (promptIndices.length > 0) {
-        selectedActionConfig = {
-            ...selectedActionConfig,
-            actions: selectedActionConfig.actions.map(a => ({ ...a })),
-        };
-        for (const idx of promptIndices) {
-            const action = selectedActionConfig.actions[idx];
-            const modalResult = await showFieldPromptModal(
-                action.fieldName,
-                action.fieldDatatype || '',
-                action.fieldAllowedValues || '',
-                action.displayValue || action.fieldValue || ''
-            );
-            if (modalResult === null) {
-                // User cancelled — abort the whole bulk action
-                if (modal.parentNode) document.body.removeChild(modal);
-                return { results: [], skippedObservations: [], overwrittenValues: {}, errorMessages: [] };
-            }
-            action.fieldValue = modalResult.value;
-            action.displayValue = modalResult.displayValue;
-            action.promptForValue = false; // already resolved; per-obs handler will skip its prompt branch
-        }
-    }
-
-    const { safeMode = true } = await new Promise(resolve =>
-        browserAPI.storage.local.get('safeMode', resolve)
-    );
+    const safeMode = confirmedSafeMode ?? (await new Promise(resolve =>
+        browserAPI.storage.local.get('safeMode', data => resolve(data.safeMode !== false))
+    ));
 
     const progressFill = modal.querySelector('.progress-fill');
     if (progressFill) progressFill.style.width = '0%'; // Ensure progress bar exists
@@ -4042,9 +4036,11 @@ async function executeBulkAction(selectedActionConfig, modal, isCancelledFunc, o
         // Prevention check is read-only per obs (subscription / observation GETs
         // when prevent-* options are on, no API calls otherwise). Uses READ concurrency.
         const preventionStates = {};
-        await runWithConcurrency(observationIds, BULK_CONCURRENCY, async (observationId) => {
+        const preventionChecks = await runWithConcurrency(observationIds, BULK_CONCURRENCY, async (observationId) => {
             preventionStates[observationId] = await handleFollowAndReviewPrevention(observationId, selectedActionConfig.actions, []);
         });
+        const failedCheck = preventionChecks.find(check => check?.__error);
+        if (failedCheck) throw failedCheck.__error;
 
         // Tier C: parallelize the per-obs action loop. Each obs's work mutates per-obs
         // slots of shared structures (allActionResults push, preliminaryUndoRecord.observations[id],
@@ -4078,11 +4074,18 @@ async function executeBulkAction(selectedActionConfig, modal, isCancelledFunc, o
 
             const actualOverwritesForThisObs = {};
             const currentObservationResults = [];
-            for (const action of selectedActionConfig.actions) {
+            const addedTags = [];
+            const undoObservation = preliminaryUndoRecord.observations[observationId];
+            for (const [actionIndex, action] of selectedActionConfig.actions.entries()) {
+                if (checkCancelled()) {
+                    cancelledMidLoop = true;
+                    break;
+                }
                 try {
                     // Safe Mode protects each field independently (#69).
-                    if (safeMode && action.type === 'observationField' &&
-                        await getFieldValueDetails(observationId, action.fieldId)) {
+                    const checkedField = action.type === 'observationField'
+                        ? await getFieldValueDetails(observationId, action.fieldId) : undefined;
+                    if (safeMode && checkedField) {
                         if (!skippedObservationsDueToSafeMode.includes(observationId)) {
                             skippedObservationsDueToSafeMode.push(observationId);
                         }
@@ -4099,12 +4102,8 @@ async function executeBulkAction(selectedActionConfig, modal, isCancelledFunc, o
                     let actionResult;
                     let oldValueForOverwriteReport = null;
 
-                    // Get old value details if it's an OF action and we might overwrite (only in Overwrite Mode)
-                    if (action.type === 'observationField' && !safeMode) {
-                         const existingValueDetailsForOverwriteCheck = await getFieldValueDetails(observationId, action.fieldId);
-                         if (existingValueDetailsForOverwriteCheck) {
-                             oldValueForOverwriteReport = existingValueDetailsForOverwriteCheck.displayValue || existingValueDetailsForOverwriteCheck.value;
-                         }
+                    if (!safeMode && checkedField) {
+                        oldValueForOverwriteReport = checkedField.displayValue || checkedField.value;
                     }
 
                     if (action.type === 'addToProject') {
@@ -4114,82 +4113,43 @@ async function executeBulkAction(selectedActionConfig, modal, isCancelledFunc, o
                             action.remove
                         );
                         actionResult.projectId = action.projectId; // Ensure projectId is on the result for summarization
-                        // Update undo record for project action based on actual outcome
-                        if (preliminaryUndoRecord.observations[observationId]) {
-                            const undoAction = preliminaryUndoRecord.observations[observationId].undoActions.find(
-                                ua => ua.type === 'removeFromProject' && ua.projectId === action.projectId
-                            );
-                            if (undoAction) {
-                                undoAction.actionApplied = actionResult.success && !actionResult.noActionNeeded;
-                                if (actionResult.reason) undoAction.reason = actionResult.reason;
-                            }
-                        }
                     } else {
-                        actionResult = await performSingleAction(action, observationId);
-                        // Update undo record with result-specific data for addTag
-                        if (action.type === 'addTag' && actionResult.success && actionResult.previousTags && preliminaryUndoRecord.observations[observationId]) {
-                            const undoAction = preliminaryUndoRecord.observations[observationId].undoActions.find(
-                                ua => ua.type === 'removeTag' && ua.tagText === action.tagText
-                            );
-                            if (undoAction) {
-                                undoAction.previousTags = actionResult.previousTags;
-                            }
-                        }
-                        // Wire the posted identification's UUID into its undo record so a later
-                        // Undo can delete it (and restore the ID it auto-withdrew, already held in
-                        // previousIdentificationUUID). Without this the removeIdentification undo
-                        // silently no-ops. addTaxonId is matched by taxonId; agree resolves its
-                        // taxon at run time so it's matched by the source:'agree' marker. A no-op
-                        // agree posted nothing, so its phantom undo entry is dropped instead.
-                        if ((action.type === 'addTaxonId' || action.type === 'agreeId') &&
-                            actionResult.success && preliminaryUndoRecord.observations[observationId]) {
-                            const undoActions = preliminaryUndoRecord.observations[observationId].undoActions;
-                            const undoAction = undoActions.find(ua =>
-                                ua.type === 'removeIdentification' && !ua.identificationUUID &&
-                                (action.type === 'agreeId' ? ua.source === 'agree' : ua.taxonId === action.taxonId)
-                            );
-                            if (undoAction) {
-                                if (actionResult.identificationUUID) {
-                                    undoAction.identificationUUID = actionResult.identificationUUID;
-                                    if (action.type === 'agreeId') undoAction.taxonId = actionResult.taxonId;
-                                } else {
-                                    undoActions.splice(undoActions.indexOf(undoAction), 1);
-                                }
+                        actionResult = await performSingleAction(action, observationId, addedTags, checkedField);
+                    }
+                    // Match by position even when several buttons target the same field.
+                    const undoActions = undoObservation?.undoActions || [];
+                    const undoAction = undoActions.find(ua => ua.actionIndex === actionIndex);
+                    if (undoAction) {
+                        if (action.type === 'addToProject') {
+                            undoAction.actionApplied = actionResult.success && !actionResult.noActionNeeded;
+                            if (actionResult.reason) undoAction.reason = actionResult.reason;
+                        } else if (action.type === 'addTag') {
+                            undoAction.previousTags = actionResult.previousTags;
+                        } else if (action.type === 'addTaxonId' || action.type === 'agreeId') {
+                            if (actionResult.identificationUUID) {
+                                undoAction.identificationUUID = actionResult.identificationUUID;
+                                if (action.type === 'agreeId') undoAction.taxonId = actionResult.taxonId;
+                            } else {
+                                undoActions.splice(undoActions.indexOf(undoAction), 1);
                             }
                         }
 
-                        // Annotation undo records were only ever populated in
-                        // handleActionResult(), which is dead code and never runs — so
-                        // every bulk annotation undo failed with "Annotation UUID not
-                        // found". Fill it here, and pick the undo that actually matches
-                        // the outcome: an annotation we created gets deleted, whereas a
-                        // vote we merely cast (agreeing with an identical existing
-                        // annotation, or downvoting a conflicting one we couldn't
-                        // replace) has to be withdrawn instead (#59).
+                        // A created annotation is deleted on undo, a vote is withdrawn.
                         if (action.type === 'annotation' && actionResult.success &&
-                            preliminaryUndoRecord.observations[observationId]) {
-                            const undoActions = preliminaryUndoRecord.observations[observationId].undoActions;
-                            const undoAction = undoActions.find(ua =>
-                                (ua.type === 'removeAnnotation' || ua.type === 'removeAnnotationVote') &&
-                                !ua.uuid &&
-                                ua.attributeId === action.annotationField &&
-                                ua.valueId === action.annotationValue
-                            );
-                            if (undoAction) {
-                                const voteOnly = !!actionResult.downvotedOnly ||
-                                                 actionResult.action === 'voted' ||
-                                                 !!action.disagree;
-                                const uuid = actionResult.annotationUUID ||
-                                             actionResult.annotationVoteUUID ||
-                                             actionResult.uuid || null;
-                                undoAction.type = voteOnly ? 'removeAnnotationVote' : 'removeAnnotation';
-                                undoAction.uuid = uuid;
-                                // A delete with no UUID can't be undone at all; drop the
-                                // entry rather than leaving it to fail. (The vote branch
-                                // handles a null UUID gracefully as a no-op.)
-                                if (!uuid && !voteOnly) {
-                                    undoActions.splice(undoActions.indexOf(undoAction), 1);
-                                }
+                            !undoAction.uuid) {
+                            const voteOnly = !!actionResult.downvotedOnly ||
+                                             actionResult.action === 'voted' ||
+                                             !!action.disagree;
+                            const uuid = actionResult.annotationUUID ||
+                                         actionResult.annotationVoteUUID ||
+                                         actionResult.uuid || null;
+                            undoAction.type = voteOnly ? 'removeAnnotationVote' : 'removeAnnotation';
+                            undoAction.uuid = uuid;
+                            // A delete with no UUID can't be undone at all; drop the
+                            // entry rather than leaving it to fail. (The vote branch
+                            // handles a null UUID gracefully as a no-op.)
+                            if (!uuid && !voteOnly) {
+                                undoActions.splice(undoActions.indexOf(undoAction), 1);
                             }
                         }
                     }
@@ -4244,19 +4204,31 @@ async function executeBulkAction(selectedActionConfig, modal, isCancelledFunc, o
                  overwrittenValues[observationId] = actualOverwritesForThisObs;
             }
 
-            // Check if all actions for *this specific observation* were successful or appropriately skipped
-            const allSucceededOrProjectSkippedForThisObs = currentObservationResults.every(r => 
-                r.success || r.reason === 'safe_mode_skip' || (r.noActionNeeded && r.action === 'addToProject')
-            );
+            currentObservationResults.forEach((result, index) => { result.actionIndex = index; });
+            if (undoObservation) {
+                // Only successful writes have an inverse. A tag PUT replaces the
+                // whole list, so restore the snapshot from the first write once.
+                let savedTags = false;
+                undoObservation.undoActions = undoObservation.undoActions.filter(undo => {
+                    const result = currentObservationResults[undo.actionIndex];
+                    delete undo.actionIndex;
+                    if (!result?.success || result.noActionNeeded) return false;
+                    if (undo.type !== 'removeTag') return true;
+                    if (savedTags || !Array.isArray(undo.previousTags)) return false;
+                    savedTags = true;
+                    return true;
+                });
+            }
 
-            if (allSucceededOrProjectSkippedForThisObs &&
-                currentObservationResults.some(r => r.reason !== 'safe_mode_skip')) {
-                await handleStateRestoration(
-                    observationId, 
-                    selectedActionConfig.actions, 
-                    currentObservationResults, 
-                    preventionStates[observationId]
-                );
+            const completed = currentObservationResults.filter(r => r.success && !r.noActionNeeded);
+            if (completed.length) {
+                try {
+                    await handleStateRestoration(observationId, selectedActionConfig.actions,
+                        completed, preventionStates[observationId]);
+                } catch (error) {
+                    // A restoration error must not discard already completed writes and undo.
+                    errorMessages.push('Could not restore follow/review state for ' + observationId + ': ' + error.message);
+                }
             }
             allActionResults.push(...currentObservationResults);
 
@@ -4276,7 +4248,7 @@ async function executeBulkAction(selectedActionConfig, modal, isCancelledFunc, o
         debugLog('Total observations processed:', observationIds.length);
         debugLog('Total action results:', allActionResults.length);
 
-        const successfulResults = allActionResults.filter(r => r.success);
+        const successfulResults = allActionResults.filter(r => r.success && !r.noActionNeeded);
         debugLog('Successful action results:', successfulResults.length);
 
         gridInfo.invalidate(successfulResults.filter(r => changesGridMetadata(r.action, r))
@@ -4292,16 +4264,6 @@ async function executeBulkAction(selectedActionConfig, modal, isCancelledFunc, o
             console.warn('Observations missing from preliminary undo record (had successful actions but won\'t be undoable):', missingFromPrelim);
         }
 
-        // Partially processed observations must not undo fields Safe Mode left untouched.
-        for (const result of allActionResults.filter(r => r.reason === 'safe_mode_skip')) {
-            const undoObservation = preliminaryUndoRecord.observations[result.observationId];
-            const fieldWasWritten = allActionResults.some(r => r.observationId === result.observationId &&
-                r.action === 'observationField' && r.fieldId === result.fieldId && r.success && !r.noActionNeeded);
-            if (undoObservation && !fieldWasWritten) {
-                undoObservation.undoActions = undoObservation.undoActions.filter(action =>
-                    action.type !== 'updateObservationField' || String(action.fieldId) !== String(result.fieldId));
-            }
-        }
         const finalUndoRecord = generateUndoRecord(preliminaryUndoRecord, allActionResults, overwrittenValues);
 
         const finalObsIds = Object.keys(finalUndoRecord.observations);
@@ -4315,14 +4277,15 @@ async function executeBulkAction(selectedActionConfig, modal, isCancelledFunc, o
 
         debugLog('=== UNDO RECORD DEBUG END ===');
 
-        await storeUndoRecord(finalUndoRecord);
+        if (finalObsIds.length) await storeUndoRecord(finalUndoRecord);
 
         if (modal.parentNode) document.body.removeChild(modal); // remove progress modal
 
-        const { autoRefreshAfterBulk = false } = await new Promise(resolve =>
+        const { autoRefreshAfterBulk: refreshRequested = false } = await new Promise(resolve =>
             browserAPI.storage.local.get('autoRefreshAfterBulk', resolve)
         );
 
+        const autoRefreshAfterBulk = refreshRequested && uniqueSuccessfulObsIds.length > 0;
         const actionSpecificSummary = summarizeBulkActionOutcomes(allActionResults, selectedActionConfig.actions);
         const resultsModal = createDetailedActionResultsModal(
             actionSpecificSummary,
@@ -4522,7 +4485,7 @@ async function generatePreliminaryUndoRecord(action, observationIds, preActionSt
 
         let currentIdentification; // Declare once, outside of the switch
 
-        for (const actionItem of action.actions) {
+        for (const [actionIndex, actionItem] of action.actions.entries()) {
             let undoAction;
 
             switch (actionItem.type) {
@@ -4693,9 +4656,7 @@ async function generatePreliminaryUndoRecord(action, observationIds, preActionSt
                     debugLog('Generated undo action:', undoAction);
                     break;
                 case 'agreeId':
-                    // Like addTaxonId, undo removes the identification we post. The taxon is
-                    // resolved at run time, so taxonId is filled in by handleActionResult; the
-                    // `source: 'agree'` marker lets that matcher find this record.
+                    // The bulk loop fills in the taxon and identification UUID after posting.
                     currentIdentification = preActionStates[observationId].identifications
                         .filter(id => id.user.id === currentUserId && id.current)
                         .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))[0];
@@ -4718,11 +4679,11 @@ async function generatePreliminaryUndoRecord(action, observationIds, preActionSt
                         debugLog(`Generated undo action for quality metric addition:`, undoAction);
                     break;
                 case 'copyObservationField':
-                    undoRecord.observations[observationId].undoActions.push({
+                    undoAction = {
                         type: 'updateObservationField',
                         fieldId: actionItem.targetFieldId,
-                        originalValue: preActionStates[observationId].ofvs.find(ofv => ofv.field_id === parseInt(actionItem.targetFieldId))?.value
-                    });
+                        originalValue: preActionStates[observationId].ofvs?.find(ofv => ofv.field_id === parseInt(actionItem.targetFieldId))?.value
+                    };
                     break;
                 case 'addToList':
                     undoAction = {
@@ -4740,7 +4701,7 @@ async function generatePreliminaryUndoRecord(action, observationIds, preActionSt
                     break;
             }
             if (undoAction) {
-                undoRecord.observations[observationId].undoActions.push(undoAction);
+                undoRecord.observations[observationId].undoActions.push({ ...undoAction, actionIndex });
             }
         }
     }
@@ -5798,7 +5759,7 @@ async function createTooltipContent(fieldValues, selectedAction) {
 }
 
 
-async function validateBulkAction(selectedAction, observationIds, getIsCancelled) {
+async function validateBulkAction(selectedAction, observationIds, getIsCancelled, requestedSafeMode) {
     debugLog('Starting validateBulkAction with:', {selectedAction, observationIds});
     const results = {
         total: observationIds.length,
@@ -5814,9 +5775,9 @@ async function validateBulkAction(selectedAction, observationIds, getIsCancelled
         throw new Error('ValidationCancelled');
     }
 
-    const { safeMode = true } = await new Promise(resolve =>
-        browserAPI.storage.local.get('safeMode', resolve)
-    );
+    const safeMode = requestedSafeMode ?? (await new Promise(resolve =>
+        browserAPI.storage.local.get('safeMode', data => resolve(data.safeMode !== false))
+    ));
 
     selectedAction.actions.forEach(action => {
         if (action.type === 'observationField') {
@@ -5833,7 +5794,7 @@ async function validateBulkAction(selectedAction, observationIds, getIsCancelled
     // its own slot in results.toProcess / results.toSkip / results.existingValues —
     // safe under JS's single-threaded event loop. Same pattern as Tier B/C.
     let validationCancelled = false;
-    await runWithConcurrency(observationIds, BULK_CONCURRENCY, async (observationId) => {
+    const checks = await runWithConcurrency(observationIds, BULK_CONCURRENCY, async (observationId) => {
         if (validationCancelled) return;
         if (getIsCancelled && getIsCancelled()) {
             validationCancelled = true;
@@ -5897,7 +5858,7 @@ async function validateBulkAction(selectedAction, observationIds, getIsCancelled
                         }
                     }
                 } catch (error) {
-                    console.error(`Error checking field values for observation ${observationId}, field ${action.fieldId}:`, error);
+                    throw new Error('Could not verify field ' + action.fieldId + ' on observation ' + observationId + ': ' + error.message);
                 }
             }
         }
@@ -5931,6 +5892,10 @@ async function validateBulkAction(selectedAction, observationIds, getIsCancelled
         throw new Error('ValidationCancelled');
     }
 
+    // runWithConcurrency returns worker exceptions instead of rejecting.
+    const failed = checks.find(check => check?.__error);
+    if (failed) throw failed.__error;
+
     debugLog("validateBulkAction finished. Results:", JSON.parse(JSON.stringify(results))); // Deep copy for logging complex map
     return results;
 }
@@ -5941,8 +5906,14 @@ async function validateBulkAction(selectedAction, observationIds, getIsCancelled
 async function validateAndRunBulkAction(selectedAction, cancelled = () => false, onValidated = () => {}) {
     const observationIds = Array.from(selectedObservations);
     if (!observationIds.length) throw new Error('Select at least one observation first.');
+    const actions = await resolveActionPrompts(selectedAction.actions);
+    if (!actions || cancelled()) {
+        onValidated();
+        return;
+    }
+    selectedAction = { ...selectedAction, actions };
     const { safeMode = true } = await browserAPI.storage.local.get('safeMode');
-    const validationResults = await validateBulkAction(selectedAction, observationIds, cancelled);
+    const validationResults = await validateBulkAction(selectedAction, observationIds, cancelled, safeMode);
     if (cancelled()) return;
     onValidated();
 
@@ -5971,7 +5942,7 @@ async function validateAndRunBulkAction(selectedAction, cancelled = () => false,
 
         try {
             const confirmed = await new Promise((resolve, reject) => {
-                createValidationModal(validationResults, selectedAction, () => resolve(true), () => resolve(false))
+                createValidationModal(validationResults, selectedAction, () => resolve(true), () => resolve(false), safeMode)
                     .then(modal => document.body.appendChild(modal)).catch(reject);
             });
             if (!confirmed) return;
@@ -5981,7 +5952,7 @@ async function validateAndRunBulkAction(selectedAction, cancelled = () => false,
     }
     const progressModal = createProgressModal();
     document.body.appendChild(progressModal);
-    await executeBulkAction(selectedAction, progressModal, cancelled, observationIds);
+    await executeBulkAction(selectedAction, progressModal, cancelled, observationIds, safeMode);
 }
 
 async function createActionModal(preSelectedActionId = null) {
@@ -6282,6 +6253,7 @@ async function createActionModal(preSelectedActionId = null) {
 
 
     const handleModalKeys = (event) => {
+        if (event.defaultPrevented || event.repeat || event.isComposing || event.target.closest?.('dialog')) return;
         if (!document.body.contains(modal) || modal.style.display === 'none') {
             removeThisModal(); // Clean up if modal somehow got removed externally
             return;
@@ -6396,11 +6368,7 @@ async function applyBulkActionFromShortcut(buttonConfig) {
     }
 }
 
-async function createValidationModal(validationResults, selectedAction, onConfirm, onCancel) {
-    const { safeMode = true } = await new Promise(resolve => 
-        browserAPI.storage.local.get('safeMode', resolve)
-    );
-
+async function createValidationModal(validationResults, selectedAction, onConfirm, onCancel, safeMode) {
     const modal = document.createElement('div');
     modal.style.cssText = `
         position: fixed;
@@ -6656,7 +6624,8 @@ async function createValidationModal(validationResults, selectedAction, onConfir
 
     // --- NEW: Keydown event listener for Enter key ---
     const handleEnterKey = (event) => {
-        if (event.defaultPrevented || event.isComposing || event.repeat) return;
+        if (event.defaultPrevented || event.isComposing || event.repeat || event.altKey || event.ctrlKey ||
+            event.metaKey || event.shiftKey || event.target.closest?.('input, textarea, select, [contenteditable]')) return;
         if (event.key === 'Enter' && event.target === cancelButton) return;
         if (event.key === 'Enter') {
             if (confirmButton.disabled) {
@@ -6835,7 +6804,7 @@ async function handleFollowAndReviewPrevention(observationId, actions, results) 
 
 
 async function handleStateRestoration(observationId, actions, results, originalStates) {
-    if (results.every(r => r.success)) {
+    if (results.some(r => r.success && !r.noActionNeeded)) {
         const { originalFollowState, originalReviewState } = originalStates;
         // Skip the auto-action settle wait when nothing was captured to restore —
         // annotation-only bulks were paying 500ms per obs for a no-op check.

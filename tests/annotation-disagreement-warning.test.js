@@ -250,7 +250,8 @@ describe('Annotation disagreement warning (#59)', () => {
         });
 
         test('only unfilled entries are matched, so repeats do not collide', () => {
-            expect(block()).toMatch(/!ua\.uuid/);
+            expect(block()).toMatch(/!undoAction\.uuid/);
+            expect(contentJs).toContain('undoActions.find(ua => ua.actionIndex === actionIndex)');
         });
 
         // Reported case: 3 observations annotated Alive, bulk-set to Dead, then undone —

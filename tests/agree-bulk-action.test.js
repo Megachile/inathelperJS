@@ -75,10 +75,10 @@ describe('Agree with Community ID bulk action (#58)', () => {
         });
 
         test('the live bulk loop wires the posted identification UUID into the undo record', () => {
-            // Covers both addTaxonId and agreeId; agree is matched by its source marker.
+            // Covers both addTaxonId and agreeId; both use the configured action position.
             expect(contentSource).toMatch(/action\.type === 'addTaxonId' \|\| action\.type === 'agreeId'/);
             expect(contentSource).toMatch(/undoAction\.identificationUUID = actionResult\.identificationUUID/);
-            expect(contentSource).toMatch(/ua\.source === 'agree' : ua\.taxonId === action\.taxonId/);
+            expect(contentSource).toContain('undoActions.find(ua => ua.actionIndex === actionIndex)');
         });
 
         test('a no-op agree drops its phantom undo entry instead of leaving a null UUID', () => {

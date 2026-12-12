@@ -1410,7 +1410,10 @@ async function performSingleUndoAction(observationId, undoAction) {
                     // Restore the previous tag list (without the added tag)
                     const jwt = await getJWT();
                     if (!jwt) return { success: false, error: 'No JWT found' };
-                    const previousTagList = (undoAction.previousTags || []).join(',');
+                    if (!Array.isArray(undoAction.previousTags)) {
+                        return { success: false, error: 'Original tags unavailable. Tags left unchanged.' };
+                    }
+                    const previousTagList = undoAction.previousTags.join(',');
                     const response = await fetch(`${API_URL}/observations/${observationId}`, {
                         method: 'PUT',
                         headers: {
@@ -1881,42 +1884,30 @@ function generateListObservationURL(listId) {
 }
 
 
-async function addOrRemoveObservationFromList(observationId, listId, isRemove = false) {
-    return new Promise((resolve, reject) => {
-        browserAPI.storage.local.get('customLists', function(data) {
-            const customLists = data.customLists || [];
-            const listIndex = customLists.findIndex(list => list.id === listId);
-            if (listIndex !== -1) {
-                const observationIndex = customLists[listIndex].observations.indexOf(observationId);
-                if (isRemove) {
-                    if (observationIndex !== -1) {
-                        customLists[listIndex].observations.splice(observationIndex, 1);
-                        browserAPI.storage.local.set({customLists: customLists}, function() {
-                            debugLog(`Observation ${observationId} removed from list ${customLists[listIndex].name}`);
-                            resolve({ success: true, message: `Observation removed from list: ${customLists[listIndex].name}` });
-                        });
-                    } else {
-                        debugLog(`Observation ${observationId} not in list ${customLists[listIndex].name}`);
-                        resolve({ success: true, message: 'Observation not in list' });
-                    }
-                } else {
-                    if (observationIndex === -1) {
-                        customLists[listIndex].observations.push(observationId);
-                        browserAPI.storage.local.set({customLists: customLists}, function() {
-                            debugLog(`Observation ${observationId} added to list ${customLists[listIndex].name}`);
-                            resolve({ success: true, message: `Observation added to list: ${customLists[listIndex].name}` });
-                        });
-                    } else {
-                        debugLog(`Observation ${observationId} already in list ${customLists[listIndex].name}`);
-                        resolve({ success: true, message: 'Observation already in list' });
-                    }
-                }
-            } else {
-                console.error(`List with ID ${listId} not found`);
-                reject(new Error('List not found'));
-            }
-        });
+// Bulk workers in this tab share one storage value for every personal list.
+// Serialize read/modify/write operations so a later save cannot drop another ID.
+let pendingListUpdate = Promise.resolve();
+function addOrRemoveObservationFromList(observationId, listId, isRemove = false) {
+    const update = pendingListUpdate.then(async () => {
+        const { customLists = [] } = await browserAPI.storage.local.get('customLists');
+        const list = customLists.find(item => item.id === listId);
+        if (!list) throw new Error('List not found');
+        const index = list.observations.findIndex(id => String(id) === String(observationId));
+        if (isRemove ? index < 0 : index >= 0) {
+            return {
+                success: true, noActionNeeded: true,
+                message: isRemove ? 'Observation not in list' : 'Observation already in list'
+            };
+        }
+
+        if (isRemove) list.observations.splice(index, 1);
+        else list.observations.push(observationId);
+        await browserAPI.storage.local.set({ customLists });
+        return { success: true, message: 'Observation ' + (isRemove ? 'removed from' : 'added to') + ' list: ' + list.name };
     });
+    // Propagate the failure to this caller while allowing the next update to run.
+    pendingListUpdate = update.catch(() => {});
+    return update;
 }
 
 async function lookupTaxonById(taxonId) {
@@ -1932,8 +1923,7 @@ async function getFieldValueDetails(observationId, fieldId) {
         debugLog(`getFieldValueDetails: Fetching obs ${observationId} for field ${fieldId}`);
         const response = await makeAPIRequest(`/observations/${observationId}`);
         if (!response || !response.results || !response.results[0]) {
-            console.warn(`getFieldValueDetails: Observation ${observationId} not found or no results.`);
-            return null;
+            throw new Error('Could not verify fields for observation ' + observationId);
         }
         const observation = response.results[0];
         const numericFieldId = parseInt(fieldId); // Ensure fieldId is a number for matching
@@ -2013,8 +2003,8 @@ async function getFieldValueDetails(observationId, fieldId) {
         };
     } catch (error) {
         console.error(`getFieldValueDetails: Error getting field value details for obs ${observationId}, field ${fieldId}:`, error);
-        // throw error; // Or return null/error object
-        return null; // Return null to indicate failure to retrieve details
+        // Only a successful read can establish that a field is empty.
+        throw error;
     }
 }
 
@@ -2282,13 +2272,13 @@ function summarizeBulkActionOutcomes(allActionResults, configuredActions) {
     const summaryByActionType = {};
 
     // Initialize summary structure based on the actions in the pressed button
-    configuredActions.forEach(configAction => {
+    const keys = configuredActions.map((configAction, index) => {
         let key = configAction.type;
         // Differentiate if multiple actions of the same type exist (e.g., two different OFs)
         if (configAction.type === 'observationField') key += `-${configAction.fieldId}`;
         if (configAction.type === 'addToProject') key += `-${configAction.projectId}`;
         if (configAction.type === 'annotation') key += `-${configAction.annotationField}${configAction.disagree ? '-disagree' : ''}`;
-        // Add more differentiators if needed for other types
+        if (Object.hasOwn(summaryByActionType, key)) key += '#' + index;
 
         summaryByActionType[key] = {
             actionConfig: { ...configAction }, // Store the config for display
@@ -2298,6 +2288,7 @@ function summarizeBulkActionOutcomes(allActionResults, configuredActions) {
             warnings: [],  // For project-specific warnings
             downvoted: []  // Annotation ended up a downvote, not the configured value (#59)
         };
+        return key;
     });
 
     // Group raw results by observationId first to process all actions for one obs
@@ -2311,30 +2302,8 @@ function summarizeBulkActionOutcomes(allActionResults, configuredActions) {
         const obsActionResults = resultsByObservation[observationId];
 
         obsActionResults.forEach(result => {
-            let actionKey = result.action; // result.action is the type like 'observationField'
-            
-            // Reconstruct the key used for summaryByActionType initialization
-            const originalConfigAction = configuredActions.find(ca => {
-                if (ca.type !== result.action) return false;
-                if (ca.type === 'observationField' && result.fieldId) return ca.fieldId === result.fieldId.toString();
-                if (ca.type === 'observationField' && result.data && result.data.observation_field_id) return ca.fieldId === result.data.observation_field_id.toString();
-                if (ca.type === 'addToProject' && result.projectId) return ca.projectId === result.projectId.toString();
-                if (ca.type === 'annotation') {
-                    if (!!ca.disagree !== !!result.disagree) return false;
-                    if (result.annotationField !== undefined) return ca.annotationField === result.annotationField.toString();
-                    if (result.data && result.data.controlled_attribute_id) return ca.annotationField === result.data.controlled_attribute_id.toString();
-                }
-                // Add more specific checks if necessary based on what `performSingleAction` returns
-                return true; // Fallback for simpler actions
-            });
-
-            if (originalConfigAction) {
-                 if (originalConfigAction.type === 'observationField') actionKey += `-${originalConfigAction.fieldId}`;
-                 if (originalConfigAction.type === 'addToProject') actionKey += `-${originalConfigAction.projectId}`;
-                 if (originalConfigAction.type === 'annotation') actionKey += `-${originalConfigAction.annotationField}${originalConfigAction.disagree ? '-disagree' : ''}`;
-            } else {
-                console.warn("Could not map result to original configured action:", result);
-                // Use a generic key if mapping fails, though this shouldn't happen often
+            let actionKey = keys[result.actionIndex];
+            if (!actionKey) {
                 actionKey = result.action + "-unknown";
                 if (!summaryByActionType[actionKey]) {
                      summaryByActionType[actionKey] = {

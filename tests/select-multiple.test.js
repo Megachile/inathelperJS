@@ -130,10 +130,24 @@ test.each([true, false])('bulk validation keeps the original IDs and honors conf
         createProgressModal: () => document.createElement('div'),
         executeBulkAction: jest.fn()
     };
-    vm.runInNewContext(src.slice(src.indexOf('async function validateAndRunBulkAction'), src.indexOf('async function createActionModal')), s);
+    vm.runInNewContext(src.slice(src.indexOf('async function resolveActionPrompts'), src.indexOf('async function performActions(')) + src.slice(src.indexOf('async function validateAndRunBulkAction'), src.indexOf('async function createActionModal')), s);
     await s.validateAndRunBulkAction(combined);
     expect(s.validateBulkAction.mock.calls[0].slice(0,2)).toEqual([combined, ['42','43']]);
     expect(s.executeBulkAction).toHaveBeenCalledTimes(proceed ? 1 : 0);
     if (proceed) expect(s.executeBulkAction.mock.calls[0][3]).toEqual(['42','43']);
     expect(s.highlightObservationsWithExistingValues).toHaveBeenLastCalledWith([], null, true);
+});
+
+test('cancelling the last field prompt leaves all actions untouched and performs no writes', async () => {
+    const s = {
+        ensureCorrectObservationId: async () => '123',
+        showFieldPromptModal: jest.fn().mockResolvedValueOnce({value:'first'}).mockResolvedValueOnce(null),
+        performSingleAction: jest.fn(), handleFollowAndReviewPrevention: jest.fn()
+    };
+    vm.runInNewContext(src.slice(src.indexOf('async function resolveActionPrompts'), src.indexOf('function changesGridMetadata')), s);
+    const prompt = { type:'observationField', fieldValue:'default', promptForValue:true };
+    const actions = [{type:'reviewed'}, {...prompt}, {...prompt}];
+    expect(await s.performActions(actions, '123')).toEqual([]);
+    expect(s.performSingleAction).not.toHaveBeenCalled();
+    expect(actions.slice(1)).toEqual([prompt,prompt]);
 });
