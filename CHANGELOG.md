@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [3.5.0] - 2026-12-11
+
+### Added
+- Grid info on Identify (#73). Choose icons, short text or full details per field and configuration set. Existing sets start with all fields off.
+- Filter observation fields, color matching values, and use Select by value in bulk mode to build a selection on the current page.
+
+### Changed
+- Options groups button and grid configuration together. Copy grid settings between sets without changing buttons or shortcuts.
+
 ## [3.4.5] - 2026-12-06
 
 ### Changed

@@ -1,0 +1,90 @@
+.ObservationsGridItem .inat-grid-info {
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    right: 32px;
+    z-index: 2;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    pointer-events: none;
+}
+.ObservationsGridItem .inat-grid-badge {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 2px 4px;
+    border-radius: 3px;
+    background: rgba(15, 25, 25, .85);
+    color: white;
+    font: 12px/16px sans-serif;
+    pointer-events: auto;
+}
+
+.ObservationsGridItem .inat-grid-details {
+    background: #f6f8f6;
+    color: #25382e;
+    text-align: left;
+    font: 13px/1.4 Arial, sans-serif;
+    padding: 8px 10px;
+    cursor: pointer;
+    border-bottom: 1px solid #dfe6df;
+}
+.ObservationsGridItem .inat-grid-details > div {
+    display: grid;
+    grid-template-columns: 14px minmax(0, 1fr);
+    gap: 7px;
+}
+.ObservationsGridItem .inat-grid-details > div + div { margin-top: 5px; }
+.ObservationsGridItem .inat-grid-details .fa {
+    color: #51705b;
+    text-align: center;
+    line-height: 18px;
+}
+.ObservationsGridItem .inat-grid-details span {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.ObservationsGridItem .inat-match {
+    position: absolute;
+    bottom: 5px;
+    left: 5px;
+    display: flex;
+    gap: 3px;
+    z-index: 2;
+}
+.ObservationsGridItem .inat-match span {
+    color: white;
+    font: bold 13px/21px Arial, sans-serif;
+    min-width: 23px;
+    padding: 0 4px;
+    border: 1px solid white;
+    border-radius: 12px;
+    box-shadow: 0 1px 3px #0006;
+    text-align: center;
+}
+#inat-match-dialog {
+    width: min(420px, 94vw);
+    padding: 22px;
+    border: 1px solid #bdcec4;
+    border-radius: 10px;
+    color: #25382e;
+    background: white;
+    font: 14px/1.5 Arial, sans-serif;
+}
+#inat-match-dialog::backdrop { background: #10261970; }
+#inat-match-dialog h3 { margin: 0 0 6px; font-size: 20px; }
+#inat-match-dialog label { display: block; margin: 12px 0; }
+#inat-match-dialog select, #inat-match-dialog button {
+    border: 1px solid #bdcec4;
+    background: white;
+    color: #20372a;
+    padding: 8px;
+    border-radius: 5px;
+}
+#inat-match-dialog select { width: 100%; margin-top: 4px; font-weight: normal; }
+#inat-match-dialog > div { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+#inat-match-dialog .match-apply { background: #256c45; color: white; }
+#inat-match-dialog button:disabled { opacity: .5; }

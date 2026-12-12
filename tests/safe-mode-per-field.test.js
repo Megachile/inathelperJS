@@ -8,6 +8,7 @@ const field = id => ({ type: 'observationField', fieldId: id, fieldName: id, fie
 function setup(safeMode = true, occupied = ['1']) {
     const sandbox = {
         console, document, debugLog: jest.fn(), BULK_CONCURRENCY: 8,
+        gridInfo: { invalidate: jest.fn() }, REFRESH_SETTLE_MS: 2000,
         selectedObservations: new Set(['101']),
         browserAPI: { storage: { local: { get: (key, cb) => cb({ safeMode }) } } },
         runWithConcurrency: async (items, limit, fn) => { for (const item of items) await fn(item); },
@@ -18,7 +19,7 @@ function setup(safeMode = true, occupied = ['1']) {
         handleStateRestoration: jest.fn(), performSingleAction: jest.fn(async () => ({ success: true })),
         storeUndoRecord: jest.fn(), createDetailedActionResultsModal: () => document.createElement('div')
     };
-    for (const name of ['validateBulkAction', 'executeBulkAction', 'generateUndoRecord']) vm.runInNewContext(extract(content, name), sandbox);
+    for (const name of ['changesGridMetadata', 'validateBulkAction', 'executeBulkAction', 'generateUndoRecord']) vm.runInNewContext(extract(content, name), sandbox);
     vm.runInNewContext(extract(shared, 'summarizeBulkActionOutcomes'), sandbox);
     return sandbox;
 }
@@ -37,6 +38,7 @@ describe('Safe Mode handles each field independently (#69)', () => {
         const s = setup();
         const actions = [field('1'), field('2'), { type: 'reviewed' }];
         const result = await s.executeBulkAction({ actions }, document.createElement('div'), () => false);
+        expect(s.gridInfo.invalidate).toHaveBeenCalledWith(['101'], 2000);
         expect(s.performSingleAction.mock.calls.map(call => call[0])).toEqual(actions.slice(1));
         expect(result.results.map(r => r.reason || r.success)).toEqual(['safe_mode_skip', true, true]);
         expect(s.handleStateRestoration).toHaveBeenCalledTimes(1);
@@ -59,6 +61,7 @@ describe('Safe Mode handles each field independently (#69)', () => {
     test('fully protected observations perform no writes and have no undo entry', async () => {
         const s = setup();
         await s.executeBulkAction({ actions: [field('1')] }, document.createElement('div'), () => false);
+        expect(s.gridInfo.invalidate).toHaveBeenCalledWith([], 2000);
         expect(s.performSingleAction).not.toHaveBeenCalled();
         expect(s.handleStateRestoration).not.toHaveBeenCalled();
         expect(s.storeUndoRecord.mock.calls[0][0].observations).toEqual({});

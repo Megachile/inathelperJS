@@ -1030,6 +1030,9 @@ async function performUndoActions(undoRecord, progressFill) {
         }
     }
 
+    if (typeof gridInfo !== 'undefined') {
+        gridInfo.invalidate(results.filter(r => !r.error).map(r => r.observationId), REFRESH_SETTLE_MS);
+    }
     return { success: allActionsSuccessful, results };
 }
 

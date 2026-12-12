@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "iNaturalist Metadata Tool",
-  "version": "3.4.5",
+  "version": "3.5.0",
   "description": "Configurable buttons and shortcuts for iNaturalist: bulk annotations, tags, fields, projects, and a URL filter builder.",
   "author": "Adam Kranz",
   "homepage_url": "https://github.com/Megachile/inathelperJS",
@@ -39,7 +39,8 @@
   "exclude_matches": [
       "https://*/observations/upload*"
     ],
-      "js": ["shared_api.js","content.js"],
+      "js": ["shared_api.js", "grid_info.js", "content.js"],
+      "css": ["grid_info.css"],
       "run_at": "document_end"
     }
 ],

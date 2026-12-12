@@ -1111,6 +1111,15 @@ function normalizeImportedConfigurationSets(importedSets, path = 'configurationS
             name: setName,
             buttons
         };
+        if (set.gridInfoOptions !== undefined && !gridInfo.validOptions(set.gridInfoOptions)) {
+            importValidationError(`${setPath}.gridInfoOptions`, 'invalid grid filters or color setting.');
+        }
+        if (set.gridInfoFull !== undefined && typeof set.gridInfoFull !== 'boolean') {
+            importValidationError(`${setPath}.gridInfoFull`, 'must be true or false.');
+        }
+        if (set.gridInfo !== undefined && !gridInfo.isValid(set.gridInfo)) {
+            importValidationError(`${setPath}.gridInfo`, 'must contain unique grid fields with icon, short text or full details display.');
+        }
         if (set.customOrder !== undefined) {
             normalizedSet.customOrder = validateImportedOrder(set.customOrder, `${setPath}.customOrder`, seenButtonIds);
         }
@@ -2006,6 +2015,35 @@ async function displayConfigurations() {
         // Optionally display a message in the container
         // container.textContent = 'No configuration set selected or an error occurred.';
         return;
+    }
+
+    const gridEditor = document.getElementById('gridInfoFields');
+    if (gridEditor) {
+        document.getElementById('gridInfoScope').textContent = 'Only for ' + currentSet.name;
+        const count = currentSet.gridInfo?.length || 0;
+        document.getElementById('gridInfoCount').textContent = count === 0 ? 'Off'
+            : count === 1 ? '1 field' : count + ' fields';
+        async function saveGridInfo(entries, options = currentSet.gridInfoOptions) {
+            const previousOptions = currentSet.gridInfoOptions;
+            if (options) currentSet.gridInfoOptions = options;
+            else delete currentSet.gridInfoOptions;
+            const previousFull = currentSet.gridInfoFull;
+            delete currentSet.gridInfoFull;
+            const previous = currentSet.gridInfo;
+            currentSet.gridInfo = entries;
+            try {
+                await saveConfigurationSets(false);
+            } catch (error) {
+                if (previousOptions) currentSet.gridInfoOptions = previousOptions;
+                else delete currentSet.gridInfoOptions;
+                if (previousFull !== undefined) currentSet.gridInfoFull = previousFull;
+                currentSet.gridInfo = previous;
+                displayConfigurations();
+                alert('Could not save grid info: ' + error.message);
+            }
+        }
+        gridInfo.edit(gridEditor, gridInfo.forSet(currentSet), saveGridInfo);
+        gridInfo.editAdvanced(currentSet, configurationSets, saveGridInfo);
     }
 
     if (!currentSet.buttons || currentSet.buttons.length === 0) {
@@ -3297,7 +3335,7 @@ function createImportModal(importedSets) {
 // loadOptionsPageData creates an empty "Default Set" on a fresh install. If the user's very
 // first action is importing sets, that placeholder is just clutter and should go away (#66).
 function isPlaceholderDefaultSet(set) {
-    return !!set && set.name === 'Default Set' && (!set.buttons || set.buttons.length === 0);
+    return !!set && set.name === 'Default Set' && !set.gridInfoFull && !set.gridInfoOptions?.only?.length && !set.gridInfo?.length && (!set.buttons || set.buttons.length === 0);
 }
 
 function isGreenfieldSetup(sets) {

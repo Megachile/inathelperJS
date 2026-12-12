@@ -10,9 +10,21 @@ Once installed and configured, the extension lets you:
 
 - **Bind any iNat action to a keyboard shortcut or button** — annotations, observation fields, taxon IDs, comments, project additions, quality metrics, follows, "mark reviewed", copying field values between observations, adding to personal lists, and tagging.
 - **Run bulk actions** across many observations at once, with a single up-front prompt for any user-supplied values (e.g., "tag all 80 of these with X").
+- **Compare Identify thumbnails** with notes, dates, observers, places, positional accuracy, observation fields, annotations and media counts. In Options, choose a configuration set and expand **Grid info on Identify**. For each field, choose **Icon** or **Short text** on the photo, or **Full details** below it. Taxon observation fields show scientific names. All fields start off.
 - **Build complex Identify-page URLs** through the included Advanced Filter URL Generator — quality grade, taxon categories, geographic filters, place IDs, and more.
 
 Configuration lives on the options page. Multiple "configuration sets" let you swap entire button layouts depending on what kind of work you're doing.
+
+### Compare observations on Identify
+
+In **Grid info on Identify**, use **Simple** to choose what appears. In **Advanced**, search for an observation field by name or #ID to limit the display to that field. Add more fields as needed. Removing the last filter restores all observation fields.
+
+For example, add a host plant field and choose it under **Color matching observations by**. Repeated host values get the same number and color on this page. The numbers can change when you page through results. Dates match by observed day, and places match by the displayed place name.
+
+In bulk mode, **Select by value** lists the available values and counts, including missing values. Replace the selection, add matches, or keep only matches within the current selection. To narrow a host group to one observer, select the host first, then match on Observer with **Keep matching selected observations**. Choosing an action is a separate step.
+
+To reuse a setup, open the destination set, choose a source in **Copy from another set**, and confirm **Copy grid info**. This copies display modes, field filters and the color choice. Both sets keep their own buttons and shortcuts.
+
 
 ## Installation
 

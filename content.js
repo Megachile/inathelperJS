@@ -2016,7 +2016,15 @@ async function performActions(actions) {
         alert(`Error performing actions: ${error.message}`);
     }
 
+    if (results.some((result, index) => changesGridMetadata(actions[index].type, result))) {
+        gridInfo.invalidate([observationId], REFRESH_SETTLE_MS);
+    }
     return results;
+}
+
+function changesGridMetadata(type, result) {
+    return result?.success && !result.noActionNeeded && result.reason !== 'safe_mode_skip' &&
+        ['annotation', 'observationField', 'copyObservationField'].includes(type);
 }
 
 function showFieldPromptModal(fieldName, fieldDatatype, fieldAllowedValues, defaultValue) {
@@ -4087,6 +4095,8 @@ async function executeBulkAction(selectedActionConfig, modal, isCancelledFunc) {
         const successfulResults = allActionResults.filter(r => r.success);
         debugLog('Successful action results:', successfulResults.length);
 
+        gridInfo.invalidate(successfulResults.filter(r => changesGridMetadata(r.action, r))
+            .map(r => r.observationId), REFRESH_SETTLE_MS);
         const uniqueSuccessfulObsIds = [...new Set(successfulResults.map(r => r.observationId))];
         debugLog('Unique successful observation IDs:', uniqueSuccessfulObsIds.length, uniqueSuccessfulObsIds);
 
@@ -4869,6 +4879,10 @@ function loadConfigurationSets() {
         }
 
 
+        if (location.pathname.startsWith('/observations/identify')) {
+            gridInfo.configure(gridInfo.forSet(currentSet), currentSet?.gridInfoOptions);
+        }
+
         // Update global currentAvailableActions if used by other functions
         currentAvailableActions = currentSet ? currentSet.buttons.filter(isVisibleActionButton) : [];
         refreshOpenBulkPicker?.();
@@ -5201,6 +5215,17 @@ function updateBulkActionButtons() {
             gap: 5px;
         `;
         
+        if (gridInfo.forSet(currentSet).length) {
+            secondRowWrapper.appendChild(createBulkActionButton('Select by value', () => {
+                gridInfo.openPicker(selectedObservations, ids => {
+                    selectedObservations = new Set(ids);
+                    lastClickedObservationElementForShiftSelect = null;
+                    updateVisualSelection();
+                    updateBulkActionButtons();
+                    updateModalTitle();
+                });
+            }));
+        }
         secondRowWrapper.appendChild(chooseActionButton);
         secondRowWrapper.appendChild(disableBulkModeButton);
         secondRowWrapper.appendChild(showUndoRecordsButton);

@@ -178,16 +178,6 @@ button:hover {
     background-color: #5a6268;
 }
 
-/* Export/Import buttons */
-#exportButton, #importButton {
-    background-color: #17a2b8; /* Bootstrap info cyan */
-    color: white;
-}
-
-#exportButton:hover, #importButton:hover {
-    background-color: #138496;
-}
-
 .hidden { 
     display: none; 
 }
@@ -527,17 +517,117 @@ button:hover {
   .list-actions button {
     margin-left: 10px;
   }
-  #setManagement {
-    margin-bottom: 20px;
+/* Configuration set and page navigation */
+body { color: #22332d; font-size: 15px; }
+.options-header, .options-header nav, #setManagement, .tool-row, .import-export-container {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+.options-header {
+    justify-content: space-between;
+    padding: 4px 0 18px;
+    border-bottom: 1px solid #d2dfd9;
+    margin-bottom: 24px;
+}
+.options-header h1 { font-size: 22px; margin: 0; }
+.options-header nav { gap: 16px; }
+.options-header a { color: #246347; font-size: 14px; text-underline-offset: 3px; }
+.set-heading { display: block; font-size: 20px; font-weight: 700; margin-bottom: 12px; }
+#setSelector, #buttonName, #shortcut, #gridInfoFields select {
+    box-sizing: border-box;
+    padding: 9px;
+    border: 1px solid #b9c9c1;
+    border-radius: 6px;
+    background: white;
+    color: inherit;
+    font-size: 14px;
+}
+#setSelector { flex: 1 1 190px; min-width: 0; margin: 0; font-weight: 600; }
+.set-management-button, .tool-row button, .import-export-container button, #cancelButton {
+    color: #27543f;
+    background: white;
+    border: 1px solid #bdcec4;
+    border-radius: 6px;
+    margin: 0;
+    font-weight: 600;
+}
+.set-management-button:hover, .tool-row button:hover, .import-export-container button:hover,
+#cancelButton:hover { background: #ebf4ef; }
+#removeSetButton:enabled { color: #a22d24; }
+.set-management-button:disabled { opacity: .5; cursor: default; }
+#gridInfoSettings {
+    margin: 14px 0 24px;
+    border: 1px solid #c1d8c9;
+    border-radius: 9px;
+}
+#gridInfoSettings summary {
     display: flex;
     align-items: center;
-    }
-    #setSelector {
-        margin-right: 10px;
-    }
-    .set-management-button {
-        margin-right: 5px;
-    }
+    gap: 12px;
+    list-style: none;
+    padding: 14px 16px;
+    font-weight: 600;
+    color: #195638;
+    background: #f0f7f2;
+    border-radius: 8px;
+    cursor: pointer;
+}
+#gridInfoSettings summary::-webkit-details-marker { display: none; }
+#gridInfoSettings summary:hover { background: #e3f1e7; }
+#gridInfoSettings summary::after {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+    margin: 0 4px 4px 0;
+}
+#gridInfoSettings[open] > summary::after, #gridAdvanced[open] > summary::after { transform: rotate(225deg); margin-bottom: -4px; }
+#gridInfoScope { display: block; color: #496454; font-weight: 400; margin-top: 4px; overflow-wrap: anywhere; }
+#gridInfoCount { margin-left: auto; font-size: 13px; white-space: nowrap; }
+#gridInfoSettings p, .global-section p { color: #506459; line-height: 1.5; font-size: 14px; }
+#gridInfoSettings p { margin: 14px 16px; }
+.grid-copy, #gridFilters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.grid-copy { margin: 14px 16px 0; }
+.grid-copy strong { margin-right: auto; }
+.grid-copy select, .grid-advanced-body input, .grid-advanced-body select {
+    box-sizing: border-box; margin: 0; padding: 7px; border: 1px solid #bdcec4; border-radius: 5px;
+}
+.grid-copy select { width: auto; max-width: 50%; }
+.grid-copy button, #gridFilters button {
+    font-weight: 600; background: #e5f1ea; color: #20543c; padding: 8px; margin: 0; border-radius: 5px;
+}
+.grid-copy button:disabled { opacity: .5; cursor: default; }
+#gridAdvanced { border-top: 1px solid #d2dfd9; }
+#gridAdvanced summary { background: #f7f9f8; font-size: 14px; }
+#gridAdvanced summary small { font-weight: 400; margin-right: auto; }
+.grid-advanced-body { padding: 0 16px 8px; }
+.grid-advanced-body label { display: block; margin: 16px 0 6px; font-weight: 600; }
+#gridAdvanced p { margin: 6px 0 10px; }
+#gridFilters:not(:empty) { margin-bottom: 8px; }
+#gridInfoFields { padding: 0 16px 10px; }
+#gridInfoFields > div { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid #e4ece6; }
+#gridInfoFields label { flex: 1; margin: 0; cursor: pointer; }
+#gridInfoFields input, #gridInfoFields select { width: auto; margin: 0; accent-color: #277849; }
+#gridInfoFields input { width: 16px; height: 16px; }
+#gridInfoFields select { padding: 5px 8px; }
+#gridInfoFields select:disabled { opacity: .55; }
+.section-heading, .global-section { border-top: 1px solid #d2dfd9; padding-top: 20px; margin: 26px 0 14px; }
+.section-heading { font-size: 18px; }
+.global-section { border-top: 3px solid #a6bdb0; margin-top: 38px; }
+.global-section h2 { margin: 0; }
+#advanced-settings-toggle { font-size: 16px; cursor: pointer; padding: 5px; }
+#addActionButton, #saveButton { background: #256c45; border-radius: 6px; font-weight: 600; margin-bottom: 0; }
+#addActionButton:hover, #saveButton:hover { background: #174c30; }
+.button-container { margin-top: 16px; padding-top: 0; border-top: none; }
+#shortcutContainer input { margin-bottom: 0; }
+@media (max-width: 660px) {
+    #setSelector { flex-basis: 100%; }
+    #gridInfoSettings summary { gap: 8px; padding: 12px; }
+}
     .selection-controls {
     margin: 15px 0;
     padding: 15px;
@@ -712,7 +802,16 @@ button:hover {
     </style>
 </head>
 <body>
-    <h1>iNaturalist Metadata Tool Configuration</h1>
+    <header class="options-header">
+        <h1>iNaturalist Metadata Tool</h1>
+        <nav aria-label="Jump to section">
+            <a href="#buttonList">Buttons</a>
+            <a href="#extensionTools">Settings &amp; tools</a>
+            <a href="#personalLists">Personal lists</a>
+        </nav>
+    </header>
+    <main>
+    <label class="set-heading" for="setSelector">Configuration set</label>
     <div id="setManagement">
         <select id="setSelector"></select>
         <button id="createSetButton" class="set-management-button">Create New Set</button>
@@ -720,23 +819,85 @@ button:hover {
         <button id="renameSetButton" class="set-management-button">Rename Set</button>
         <button id="removeSetButton" class="set-management-button">Remove Set</button>
     </div>
-    <button id="openBulkActionsButton">Open Advanced Filters URL Generator</button>
-    <button id="showUndoRecordsButton">Show Bulk Action Records</button>
-    <div id="storageStatus" aria-live="polite" style="margin-top: 20px; text-align: center; font-size: 0.9em; color: #555;">
-        Storage Usage: Loading...
-    </div>
-    <details id="storageDetails" style="max-width: 640px; margin: 6px auto 0;">
-        <summary style="width: fit-content; margin: 0 auto; cursor: pointer; font-size: 0.85em; color: #555;">Storage details</summary>
-        <div id="storageExplanation" style="max-width: 620px; margin: 8px auto 0; text-align: center; font-size: 0.85em; color: #666; line-height: 1.4;">
-            Stored only in this browser: button configurations, custom lists, bulk-action undo history, your iNaturalist sign-in session, and interface preferences. Category sizes below are approximate.
+    <details id="gridInfoSettings">
+        <summary>
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                <rect x="2" y="2" width="6" height="6" rx="1"/><rect x="12" y="2" width="6" height="6" rx="1"/>
+                <rect x="2" y="12" width="6" height="6" rx="1"/><rect x="12" y="12" width="6" height="6" rx="1"/>
+            </svg>
+            <span>Grid info on Identify<small id="gridInfoScope"></small></span>
+            <span id="gridInfoCount"></span>
+        </summary>
+        <div class="grid-copy">
+            <strong>Simple</strong>
+            <select id="gridCopySource" aria-label="Copy grid info from another set"></select>
+            <button type="button" id="gridCopy">Copy grid info</button>
         </div>
-        <div id="storageBreakdown" aria-live="polite" style="max-width: 520px; margin: 10px auto 0; font-size: 0.85em; color: #555;">
-            Loading storage breakdown...
-        </div>
-        <div id="storageRetentionNote" style="max-width: 620px; margin: 8px auto 0; text-align: center; font-size: 0.8em; color: #666; line-height: 1.4;">
-            Deleting bulk-action records frees space and removes only the ability to undo those runs—it does not reverse any actions. Oldest records are removed automatically as bulk history approaches 9 MB.
-        </div>
+        <p>Icons and short text appear on the photo. Full details appear below it. Changes save automatically.</p>
+        <div id="gridInfoFields"></div>
+        <details id="gridAdvanced">
+            <summary>Advanced <small>Field filters and matching colors</small></summary>
+            <div class="grid-advanced-body">
+                <label for="gridFieldSearch">Show only these observation fields</label>
+                <p id="gridFilterHint">Leave empty to show all fields. Adding one enables Observation fields.</p>
+                <div id="gridFilters"></div>
+                <div style="position:relative">
+                    <input type="search" id="gridFieldSearch" placeholder="Find a field by name or #ID" autocomplete="off">
+                </div>
+                <label for="gridColorBy">Color matching observations by</label>
+                <select id="gridColorBy"></select>
+                <p>Choose an enabled field above. Matching values on the current page get the same color and number. In bulk mode, use Select by value to select a group.</p>
+            </div>
+        </details>
     </details>
+    <h2 class="section-heading">Add a custom button</h2>
+    <input type="text" id="buttonName" placeholder="Button Name">
+    <div id="shortcutContainer">
+        <div class="modifier-checkboxes">
+            <label><input type="checkbox" id="ctrlKey"> Ctrl</label>
+            <label><input type="checkbox" id="shiftKey"> Shift</label>
+            <label><input type="checkbox" id="altKey"> Alt</label>
+        </div>
+        <input type="text" id="shortcut" placeholder="Key" maxlength="2">
+    </div>
+
+    <h3>Actions</h3>
+    <div id="actionsContainer"></div>
+    <button id="addActionButton">Add Action</button>
+
+    <div class="button-container">
+        <button id="saveButton">Save Configuration</button>
+        <button id="cancelButton">Cancel</button>
+    </div>
+
+    <h2 class="section-heading" id="buttonList">Buttons in this set</h2>
+    <div id="configControls">
+        <input type="text" id="searchInput" placeholder="Search configurations...">
+        <div id="sortControls" class="sort-buttons-container">
+            <button id="toggleDateSort" class="sort-button">Sorted Newest First</button>
+            <button id="toggleAlphaSort" class="sort-button">Sorted A-Z</button>
+        </div>
+        <div class="configuration-controls">
+            <div class="selection-header">
+                <button id="selectAllConfigs" class="selection-btn">Select All</button>
+                <button id="clearSelectionBtn" class="selection-btn">Clear Selection</button>
+                <button id="expandSelectedConfigsBtn" class="selection-btn configuration-action-btn">Expand Selected</button>
+                <button id="collapseSelectedConfigsBtn" class="selection-btn configuration-action-btn">Collapse Selected</button>
+                <span id="selectedCount" class="selected-count">0 selected</span>
+            </div>
+            <div class="configuration-actions">
+                <button id="deleteSelectedBtn" class="configuration-action-btn">Delete Selected</button>
+                <button id="hideSelectedBtn" class="configuration-action-btn">Hide Selected</button>
+                <button id="showSelectedBtn" class="configuration-action-btn">Show Selected</button>
+                <button id="disableSelectedBtn" class="configuration-action-btn">Disable Selected</button>
+                <button id="enableSelectedBtn" class="configuration-action-btn">Enable Selected</button>
+            </div>
+        </div>
+    </div>
+    <div id="buttonConfigs"></div>
+    <section id="extensionTools" class="global-section">
+        <h2>Extension settings &amp; tools</h2>
+        <p>These settings and tools apply across configuration sets.</p>
     <div class="hardcoded-shortcuts">
         <h2 id="advanced-settings-toggle">Advanced Settings [+]</h2>
         <div id="advanced-settings-container" style="display: none; margin-top: 10px; padding-left: 20px;">
@@ -842,64 +1003,40 @@ button:hover {
             </div>
         </div>
     </div>
+    <div class="tool-row">
+    <button id="openBulkActionsButton">Open Advanced Filters URL Generator</button>
+    <button id="showUndoRecordsButton">Show Bulk Action Records</button>
+    </div>
+    <h3 class="section-heading">Import, export &amp; storage</h3>
     <div class="import-export-container">
         <button id="exportButton">Export Configurations</button>
         <input type="file" id="importInput" accept=".json" style="display: none;">
         <button id="importButton">Import Configurations</button>
     </div>
-    <h2>Add New Custom Button</h2>
-    <input type="text" id="buttonName" placeholder="Button Name">
-    <div id="shortcutContainer">
-        <div class="modifier-checkboxes">
-            <label><input type="checkbox" id="ctrlKey"> Ctrl</label>
-            <label><input type="checkbox" id="shiftKey"> Shift</label>
-            <label><input type="checkbox" id="altKey"> Alt</label>
-        </div>
-        <input type="text" id="shortcut" placeholder="Key" maxlength="2">
+    <div id="storageStatus" aria-live="polite" style="margin-top: 20px; text-align: left; font-size: 0.9em; color: #555;">
+        Storage Usage: Loading...
     </div>
-    
-    <h3>Actions</h3>
-    <div id="actionsContainer"></div>
-    <button id="addActionButton">Add Action</button>
-
-    <div class="button-container">
-        <button id="saveButton">Save Configuration</button>
-        <button id="cancelButton">Cancel</button>
-    </div>
-
-    <h2>Existing Configurations</h2>
-    <div id="configControls">
-        <input type="text" id="searchInput" placeholder="Search configurations...">
-        <div id="sortControls" class="sort-buttons-container">
-            <button id="toggleDateSort" class="sort-button">Sorted Newest First</button>
-            <button id="toggleAlphaSort" class="sort-button">Sorted A-Z</button>
+    <details id="storageDetails" style="max-width: 640px; margin: 6px 0 0;">
+        <summary style="width: fit-content; margin: 0; cursor: pointer; font-size: 0.85em; color: #555;">Storage details</summary>
+        <div id="storageExplanation" style="max-width: 620px; margin: 8px 0 0; text-align: left; font-size: 0.85em; color: #666; line-height: 1.4;">
+            Stored only in this browser: button configurations, custom lists, bulk-action undo history, your iNaturalist sign-in session, and interface preferences. Category sizes below are approximate.
         </div>
-        <div class="configuration-controls">
-            <div class="selection-header">
-                <button id="selectAllConfigs" class="selection-btn">Select All</button>
-                <button id="clearSelectionBtn" class="selection-btn">Clear Selection</button>
-                <button id="expandSelectedConfigsBtn" class="selection-btn configuration-action-btn">Expand Selected</button>
-                <button id="collapseSelectedConfigsBtn" class="selection-btn configuration-action-btn">Collapse Selected</button>
-                <span id="selectedCount" class="selected-count">0 selected</span>
-            </div>
-            <div class="configuration-actions">
-                <button id="deleteSelectedBtn" class="configuration-action-btn">Delete Selected</button>
-                <button id="hideSelectedBtn" class="configuration-action-btn">Hide Selected</button>
-                <button id="showSelectedBtn" class="configuration-action-btn">Show Selected</button>
-                <button id="disableSelectedBtn" class="configuration-action-btn">Disable Selected</button>
-                <button id="enableSelectedBtn" class="configuration-action-btn">Enable Selected</button>
-            </div>
+        <div id="storageBreakdown" aria-live="polite" style="max-width: 520px; margin: 10px 0 0; font-size: 0.85em; color: #555;">
+            Loading storage breakdown...
         </div>
-    </div>
-    <div id="buttonConfigs"></div>
-    <h2>Personal Lists</h2>
+        <div id="storageRetentionNote" style="max-width: 620px; margin: 8px 0 0; text-align: left; font-size: 0.8em; color: #666; line-height: 1.4;">
+            Deleting bulk-action records frees space and removes only the ability to undo those runs—it does not reverse any actions. Oldest records are removed automatically as bulk history approaches 9 MB.
+        </div>
+    </details>
+    </section>
+    <h2 class="global-section" id="personalLists">Personal Lists</h2>
     <div id="listManagement">
     <input type="text" id="newListName" placeholder="New List Name">
     <button id="createList">Create List</button>
     <div id="existingLists"></div>
     </div>
 
-    <h2>Report an Issue or Suggest a Feature</h2>
+    <h2 class="global-section">Report an Issue or Suggest a Feature</h2>
     <div id="issueReporter">
         <p>Found a bug or have an idea? This opens a draft GitHub issue in a new tab pre-filled with what you write here. You can edit it before submitting. (Requires a free GitHub account.)</p>
         <div class="issue-reporter-row">
@@ -921,7 +1058,9 @@ button:hover {
         <button id="issueReporterSubmit">Open pre-filled issue on GitHub</button>
     </div>
 
+    </main>
     <script src="shared_api.js"></script>
+    <script src="grid_info.js"></script>
     <script src="options.js"></script>
 </body>
 </html>
