@@ -114,6 +114,18 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Event Listener for bulk action settings
     document.getElementById('autoRefreshAfterBulk').addEventListener('change', saveBulkActionSettings);
+    const hidePanel = document.getElementById('hideIdentifyPanel');
+    const dynamicSizing = document.getElementById('identifyDynamicSizing');
+    browserAPI.storage.local.get(['identifyPanelHidden', 'identifyDynamicSizing'], data => {
+        dynamicSizing.checked = data.identifyDynamicSizing !== false;
+        hidePanel.checked = !!data.identifyPanelHidden;
+    });
+    dynamicSizing.addEventListener('change', () => {
+        browserAPI.storage.local.set({ identifyDynamicSizing: dynamicSizing.checked });
+    });
+    hidePanel.addEventListener('change', () => {
+        browserAPI.storage.local.set({ identifyPanelHidden: hidePanel.checked });
+    });
     document.getElementById('hideBulkUi').addEventListener('change', saveBulkActionSettings);
 
     // Event Listeners for button layout settings
@@ -3589,10 +3601,16 @@ function saveBulkActionSettings() {
     browserAPI.storage.local.set(settings);
 }
 
-// Keep the checkbox current if the page was toggled with Shift+V while the
-// options tab was open.
+// Reflect Shift+B and Shift+V while Options is open.
 browserAPI.storage.onChanged.addListener(function(changes, namespace) {
-    if (namespace !== 'local' || !changes.bulkUiHidden) return;
+    if (namespace !== 'local') return;
+    if (changes.identifyDynamicSizing) {
+        document.getElementById('identifyDynamicSizing').checked = changes.identifyDynamicSizing.newValue !== false;
+    }
+    if (changes.identifyPanelHidden) {
+        document.getElementById('hideIdentifyPanel').checked = !!changes.identifyPanelHidden.newValue;
+    }
+    if (!changes.bulkUiHidden) return;
     const box = document.getElementById('hideBulkUi');
     if (box) box.checked = !!changes.bulkUiHidden.newValue;
 });

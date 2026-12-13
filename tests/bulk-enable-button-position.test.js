@@ -38,3 +38,23 @@ describe('Enable Bulk Action Mode button follows the bulk UI wrapper (issue #56)
         expect(contentSource).toMatch(/bulkUiWrapper\.appendChild\(enableBulkModeButton\)/);
     });
 });
+
+test('expanded bulk controls take priority over individual actions until collapsed (#81)', () => {
+    document.body.innerHTML = '<div id="bulk-ui-wrapper"></div>';
+    const wrapper = document.getElementById('bulk-ui-wrapper');
+    const individual = Number(contentSource.match(/buttonDiv\.style\.zIndex = '(\d+)'/)[1]);
+    const progress = Number(contentSource.slice(contentSource.indexOf('function createProgressModal()'))
+        .match(/z-index: (\d+)/)[1]);
+    const context = { document, selectingButtons: false };
+    require('vm').runInNewContext(contentSource.slice(
+        contentSource.indexOf('function updateBulkActionButtons()'),
+        contentSource.indexOf('function cycleConfigurationSet()')
+    ), context);
+    context.bulkActionModeEnabled = true;
+    context.updateBulkActionButtons();
+    expect(Number(wrapper.style.zIndex)).toBeGreaterThan(individual);
+    expect(Number(wrapper.style.zIndex)).toBeLessThan(progress);
+    context.bulkActionModeEnabled = false;
+    context.updateBulkActionButtons();
+    expect(Number(wrapper.style.zIndex)).toBeLessThan(individual);
+});

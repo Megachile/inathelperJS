@@ -139,16 +139,7 @@ function toggleShortcutList() {
 const observer = new MutationObserver((mutations) => {
     const modal = document.querySelector('.ObservationModal.FullScreenModal');
     if (selectingButtons && selectionTarget !== actionTarget()) resetButtonSelection();
-    const enableButton = document.getElementById('enable-bulk-mode-button');
-    const bulkContainer = document.getElementById('bulk-action-container');
-
-    if (!bulkActionManuallyHidden) {
-        if (modal) {
-            if (enableButton) enableButton.style.display = 'none';
-        } else {
-            if (enableButton && !bulkActionModeEnabled) enableButton.style.display = 'block';
-        }
-    }
+    applyBulkUiVisibility(!!modal);
 
     if (modal) {
         debouncedStartObservationCheck();
@@ -225,9 +216,9 @@ function createShortcutList() {
 // good via Shift+V or the options-page checkbox.
 let bulkActionManuallyHidden = false;
 
-function applyBulkUiVisibility() {
+function applyBulkUiVisibility(modalOpen = !!document.querySelector('.ObservationModal.FullScreenModal')) {
     const wrapper = document.getElementById('bulk-ui-wrapper');
-    if (wrapper) wrapper.style.display = bulkActionManuallyHidden ? 'none' : '';
+    if (wrapper) wrapper.style.display = (bulkActionManuallyHidden || modalOpen) ? 'none' : '';
 }
 
 function setBulkUiHidden(hidden, persist = true) {
@@ -399,13 +390,29 @@ let currentPositionIndex = 0;
 // is set by dragging the wrapper's grip, not by Alt+N.
 let bulkPosition = 'bottom-left';
 
+function setActionPanelHidden(hidden) {
+    if (hidden && isButtonsVisible) resetButtonSelection();
+    isButtonsVisible = !hidden;
+    buttonDiv.style.display = hidden ? 'none' : '';
+    const toggle = document.getElementById('inathelper-bulk-only');
+    if (toggle) renderBulkOnlyToggle(toggle);
+}
+
 function toggleButtonVisibility() {
-    const container = document.getElementById('custom-extension-container');
-    if (!container || !container.parentElement) return;
-    const buttonDiv = container.parentElement;
-    resetButtonSelection();
-    isButtonsVisible = !isButtonsVisible;
-    buttonDiv.style.display = isButtonsVisible ? 'block' : 'none';
+    setActionPanelHidden(isButtonsVisible);
+    if (identifyPage) browserAPI.storage.local.set({ identifyPanelHidden: !isButtonsVisible });
+}
+
+function renderBulkOnlyToggle(toggle) {
+    toggle.setAttribute('aria-pressed', String(!isButtonsVisible));
+    toggle.textContent = isButtonsVisible ? 'Bulk only: off' : 'Bulk only: on';
+}
+
+function applyIdentifySizing(enabled) {
+    buttonDiv.classList.toggle('inathelper-dynamic', enabled);
+    document.getElementById('bulk-ui-wrapper')?.classList.toggle('inathelper-dynamic', enabled);
+    const checkbox = document.getElementById('inathelper-dynamic-sizing');
+    if (checkbox) checkbox.checked = enabled;
 }
 
 function cycleButtonPosition() {
@@ -631,13 +638,22 @@ function animateButton(button) {
 let buttonDiv = document.createElement('div');
 buttonDiv.id = 'custom-extension-wrapper';
 buttonDiv.style.position = 'fixed';
-buttonDiv.style.zIndex = '10001'; // Keep the move grip and buttons above the bulk panel and ID display when they overlap.
+buttonDiv.style.zIndex = '10001'; // Above the ID display and collapsed bulk controls, below the expanded bulk menu.
 
 const buttonContainer = document.createElement('div');
 buttonContainer.id = 'custom-extension-container';
 
 buttonDiv.appendChild(buttonContainer);
 document.body.appendChild(buttonDiv);
+
+const identifyPage = location.pathname.startsWith('/observations/identify');
+if (identifyPage) {
+    buttonDiv.classList.add('inathelper-identify');
+    browserAPI.storage.local.get(['identifyPanelHidden', 'identifyDynamicSizing'], data => {
+        setActionPanelHidden(!!data.identifyPanelHidden);
+        applyIdentifySizing(data.identifyDynamicSizing !== false);
+    });
+}
 
 // --- Free positioning & resizing (issue #54) ---------------------------------
 // Beyond the four corner presets (Alt+N), the whole button cluster can be
@@ -1851,6 +1867,8 @@ style.textContent += `
     }
     #custom-extension-container .button-ph > button {
         box-sizing: border-box;
+        padding: 5px 10px;
+        font-size: 14px;
         min-height: var(--button-min-height, var(--default-button-min-height, auto));
         max-height: var(--button-max-height, none);
         overflow: hidden;
@@ -1911,6 +1929,41 @@ style.textContent += `
         border-radius: 4px;
         padding: 10px 20px;
     }
+    #bulk-ui-wrapper.inathelper-identify {
+        max-width: calc(100vw - 20px);
+    }
+    .inathelper-identify #bulk-action-container > div {
+        flex-wrap: wrap;
+    }
+    @media (max-width: 1400px) and (pointer: fine), (max-height: 800px) and (pointer: fine) {
+        /* Keep selection counts from widening a narrow action stack. */
+        .inathelper-dynamic #button-drag-handle {
+            contain: inline-size;
+            box-sizing: border-box;
+            min-width: 106px;
+            gap: 4px;
+            padding: 2px 3px;
+        }
+        .inathelper-dynamic #inathelper-select-multiple {
+            min-width: 0;
+            white-space: normal;
+            overflow-wrap: anywhere;
+            padding: 2px 3px;
+            font-size: 12px;
+        }
+        .inathelper-dynamic #custom-extension-container {
+            gap: 2px;
+        }
+        .inathelper-dynamic #custom-extension-container .button-ph > button {
+            padding: 3px 6px;
+            font-size: 13px;
+        }
+        #bulk-ui-wrapper.inathelper-dynamic .bulk-action-button {
+            font-size: 13px;
+            margin: 2px;
+            padding: 6px 10px;
+        }
+    }
     .inathelper-selected {
         outline: 4px solid var(--highlight-color, #FF6600);
         outline-offset: -4px;
@@ -1966,6 +2019,40 @@ style.textContent += `
     #custom-extension-wrapper.menu-open #sort-buttons-container {
         opacity: 1;
         pointer-events: auto;
+    }
+    .inathelper-identify #sort-buttons-container {
+        width: max-content;
+        max-width: calc(100vw - 20px);
+        flex-wrap: wrap;
+        row-gap: 4px;
+    }
+    .inathelper-identify:not(.menu-open) #sort-buttons-container {
+        visibility: hidden;
+    }
+    #inathelper-sizing-label, #inathelper-bulk-only {
+        background: #fff;
+        color: #344054;
+        border: 1px solid #a6adb5;
+        border-radius: 4px;
+        padding: 5px 8px;
+        font: 13px/1.3 sans-serif;
+        cursor: pointer;
+    }
+    #inathelper-sizing-label {
+        contain: inline-size;
+        box-sizing: border-box;
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        order: 1;
+        margin: 0;
+        flex-basis: 100%;
+    }
+    #inathelper-sizing-label input { margin: 0; }
+    #inathelper-bulk-only { white-space: nowrap; }
+    #inathelper-bulk-only[aria-pressed="true"] {
+        background: #12598b;
+        color: #fff;
     }
     #sort-button {
         background-color: rgba(0, 0, 0, 0.1);
@@ -2936,6 +3023,21 @@ function createDynamicButtons() {
         document.head.appendChild(style);
 
         sortButtonContainer.appendChild(sortButtonWrapper);
+        if (identifyPage) {
+            const label = document.createElement('label');
+            label.id = 'inathelper-sizing-label';
+            label.title = 'Use compact controls on smaller Identify windows';
+            const sizing = document.createElement('input');
+            sizing.type = 'checkbox';
+            sizing.id = 'inathelper-dynamic-sizing';
+            sizing.checked = buttonDiv.classList.contains('inathelper-dynamic');
+            sizing.onchange = () => {
+                applyIdentifySizing(sizing.checked);
+                browserAPI.storage.local.set({ identifyDynamicSizing: sizing.checked });
+            };
+            label.append(sizing, 'Dynamic sizing');
+            sortButtonContainer.appendChild(label);
+        }
    
         sortButton.addEventListener('click', toggleSortDropdown);
     
@@ -3130,8 +3232,6 @@ function createButton(config) {
     button.style.background = 'rgba(0, 0, 0, 0.5)';
     button.style.color = 'white';
     button.style.cursor = 'pointer';
-    button.style.padding = '5px 10px';
-    button.style.fontSize = '14px';
     button.style.transition = 'background-color 0.3s ease';
     buttonWrapper.appendChild(button);
     
@@ -3534,8 +3634,12 @@ function createBulkActionButtons() {
     // 1. Create a single parent wrapper for all bulk UI
     const bulkUiWrapper = document.createElement('div');
     bulkUiWrapper.id = 'bulk-ui-wrapper'; // New ID for the wrapper
+    if (identifyPage) {
+        bulkUiWrapper.classList.add('inathelper-identify');
+        bulkUiWrapper.classList.toggle('inathelper-dynamic', buttonDiv.classList.contains('inathelper-dynamic'));
+    }
     bulkUiWrapper.style.position = 'fixed';
-    bulkUiWrapper.style.zIndex = '10000';
+    bulkUiWrapper.style.zIndex = '10000'; // Collapsed controls stay below the individual actions.
     
     // 2. Create the container for the active bulk mode buttons (as before)
     const bulkButtonContainer = document.createElement('div');
@@ -3701,9 +3805,6 @@ function createBulkActionButton(text, onClickFunction) {
 
 function enableBulkActionMode() {
     bulkActionModeEnabled = true;
-    document.getElementById('bulk-action-container').style.display = 'block';
-    document.getElementById('enable-bulk-mode-button').style.display = 'none';
-    
     updateSelectedObservations();
     updateBulkActionButtons();
     const root = document.querySelector(isExplorePage() ? '#main-container' : '.ObservationsGrid');
@@ -3729,8 +3830,7 @@ function disableBulkActionMode() {
     bulkObserver?.disconnect();
     lastClickedObservationElementForShiftSelect = null;
     bulkActionModeEnabled = false;
-    document.getElementById('bulk-action-container').style.display = 'none';
-    document.getElementById('enable-bulk-mode-button').style.display = 'block';
+    updateBulkActionButtons();
     // Remove visual selection but keep the IDs in selectedObservations
     document.querySelectorAll('.inathelper-selected').forEach(obs => obs.classList.remove('inathelper-selected'));
 }
@@ -4925,6 +5025,13 @@ browserAPI.storage.onChanged.addListener(function(changes, namespace) {
             updateBulkButtonPosition();
         }
 
+        if (identifyPage && changes.identifyDynamicSizing) {
+            applyIdentifySizing(changes.identifyDynamicSizing.newValue !== false);
+        }
+        if (identifyPage && changes.identifyPanelHidden) {
+            setActionPanelHidden(!!changes.identifyPanelHidden.newValue);
+        }
+
         if (changes.bulkUiHidden) {
             // persist:false — the write that triggered this is already stored.
             setBulkUiHidden(changes.bulkUiHidden.newValue, false);
@@ -5313,7 +5420,9 @@ function updateBulkActionButtons() {
     const bulkButtonContainer = document.getElementById('bulk-action-container');
     const enableBulkModeButton = document.getElementById('enable-bulk-mode-button');
     
-    // Only show the container when bulk mode is enabled
+    // The fixed wrapper owns the stacking context for every bulk control.
+    const wrapper = document.getElementById('bulk-ui-wrapper');
+    if (wrapper) wrapper.style.zIndex = bulkActionModeEnabled ? '10002' : '10000';
     if (bulkButtonContainer) {
         bulkButtonContainer.style.display = bulkActionModeEnabled ? 'block' : 'none';
     }
@@ -5339,6 +5448,16 @@ function updateBulkActionButtons() {
         // Either reuse existing toggle or create new one
         const safeModeToggle = existingToggle || createSafeModeToggle();
         buttonWrapper.appendChild(safeModeToggle);
+        if (identifyPage) {
+            const toggle = document.createElement('button');
+            toggle.type = 'button';
+            toggle.id = 'inathelper-bulk-only';
+            toggle.setAttribute('aria-label', 'Bulk only');
+            toggle.title = 'Hide or show the individual action panel (Shift+B). Shortcuts still work.';
+            toggle.onclick = toggleButtonVisibility;
+            renderBulkOnlyToggle(toggle);
+            buttonWrapper.appendChild(toggle);
+        }
         
         // Add main action buttons
         const selectAllButton = createBulkActionButton('Select All', selectAllObservations);
@@ -6682,7 +6801,7 @@ function createProgressModal() {
         display: flex;
         justify-content: center;
         align-items: center;
-        z-index: 10001;
+        z-index: 20001;
     `;
 
     const content = document.createElement('div');

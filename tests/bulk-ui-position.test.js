@@ -169,13 +169,97 @@ describe('Bulk UI independent positioning (#61)', () => {
 
     // The disable half of #61: bradbarnd asked to "move or disable".
     describe('hide toggle', () => {
-        test('hides the whole wrapper, not just the enable button', () => {
-            const apply = contentJs.slice(
+        test('observation review temporarily hides the entire bulk UI and preserves preferences (#81)', () => {
+            const context = { document, bulkActionManuallyHidden: false };
+            require('vm').runInNewContext(contentJs.slice(
                 contentJs.indexOf('function applyBulkUiVisibility('),
                 contentJs.indexOf('function setBulkUiHidden(')
-            );
-            expect(apply).toMatch(/getElementById\('bulk-ui-wrapper'\)/);
-            expect(apply).toMatch(/display = bulkActionManuallyHidden \? 'none' : ''/);
+            ), context);
+            document.body.innerHTML = '<div id="bulk-ui-wrapper"><button id="csv-loader-toggle"></button></div>';
+            const wrapper = document.getElementById('bulk-ui-wrapper');
+            const modal = document.createElement('div');
+            modal.className = 'ObservationModal FullScreenModal';
+            for (const hidden of [false, true]) {
+                context.bulkActionManuallyHidden = hidden;
+                document.body.appendChild(modal);
+                context.applyBulkUiVisibility();
+                expect(wrapper.style.display).toBe('none');
+                modal.remove();
+                context.applyBulkUiVisibility();
+                expect(wrapper.style.display).toBe(hidden ? 'none' : '');
+            }
+        });
+
+        test.each([true, false])('Shift+B persists only on Identify (identifyPage=%s)', identifyPage => {
+            const set = jest.fn();
+            const context = {
+                document, identifyPage, isButtonsVisible: true, resetButtonSelection: jest.fn(),
+                buttonDiv: document.createElement('div'), browserAPI: { storage: { local: { set } } }
+            };
+            require('vm').runInNewContext(contentJs.slice(
+                contentJs.indexOf('function setActionPanelHidden('),
+                contentJs.indexOf('function cycleButtonPosition(')
+            ), context);
+            context.toggleButtonVisibility();
+            expect(context.buttonDiv.style.display).toBe('none');
+            expect(context.resetButtonSelection).toHaveBeenCalledTimes(1);
+            context.toggleButtonVisibility();
+            expect(context.buttonDiv.style.display).toBe('');
+            if (identifyPage) {
+                expect(set.mock.calls).toEqual([[{ identifyPanelHidden: true }], [{ identifyPanelHidden: false }]]);
+            } else {
+                expect(set).not.toHaveBeenCalled();
+            }
+        });
+
+        test('Bulk only is available beside Safe Mode before selection and survives a redraw (#81)', () => {
+            document.body.innerHTML = '<div id="bulk-ui-wrapper"><div id="bulk-action-container"></div></div>';
+            const context = {
+                document, identifyPage: true, isButtonsVisible: true, resetButtonSelection: jest.fn(),
+                buttonDiv: document.createElement('div'), browserAPI: { storage: { local: { set: jest.fn() } } },
+                selectingButtons: false, bulkActionModeEnabled: true, selectedObservations: new Set(),
+                createSafeModeToggle: () => Object.assign(document.createElement('div'), { className: 'safe-mode-toggle' }),
+                createBulkActionButton: () => document.createElement('button'),
+                selectAllObservations: jest.fn(), invertSelection: jest.fn(), clearSelection: jest.fn(),
+                applyBulkAction: jest.fn(), disableBulkActionMode: jest.fn(), showUndoRecordsModal: jest.fn(),
+                gridInfo: { forSet: () => [] }, currentSet: {}
+            };
+            require('vm').runInNewContext(contentJs.slice(
+                contentJs.indexOf('function setActionPanelHidden('),
+                contentJs.indexOf('function cycleButtonPosition(')
+            ) + contentJs.slice(
+                contentJs.indexOf('function updateBulkActionButtons('),
+                contentJs.indexOf('function cycleConfigurationSet(')
+            ), context);
+            const toggle = () => document.querySelector('#bulk-action-container .safe-mode-toggle + #inathelper-bulk-only');
+            context.updateBulkActionButtons();
+            toggle().click();
+            expect(context.buttonDiv.style.display).toBe('none');
+            context.updateBulkActionButtons();
+            expect(toggle().getAttribute('aria-pressed')).toBe('true');
+            toggle().click();
+            expect(context.buttonDiv.style.display).toBe('');
+            context.identifyPage = false;
+            context.updateBulkActionButtons();
+            expect(toggle()).toBeNull();
+        });
+
+        test('dynamic sizing updates both panels and the gear menu (#81)', () => {
+            document.body.innerHTML = '<div id="bulk-ui-wrapper"></div><input type="checkbox" id="inathelper-dynamic-sizing">';
+            const buttonDiv = document.createElement('div');
+            const context = { document, buttonDiv };
+            require('vm').runInNewContext(contentJs.slice(
+                contentJs.indexOf('function applyIdentifySizing('),
+                contentJs.indexOf('function cycleButtonPosition(')
+            ), context);
+            const bulk = document.getElementById('bulk-ui-wrapper');
+            const checkbox = document.getElementById('inathelper-dynamic-sizing');
+            for (const enabled of [true, false]) {
+                context.applyIdentifySizing(enabled);
+                expect(buttonDiv.classList.contains('inathelper-dynamic')).toBe(enabled);
+                expect(bulk.classList.contains('inathelper-dynamic')).toBe(enabled);
+                expect(checkbox.checked).toBe(enabled);
+            }
         });
 
         test('the state persists across reloads', () => {

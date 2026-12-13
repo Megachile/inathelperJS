@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.6.1] - 2026-12-13
+
+### Added
+- Toggle Bulk only beside Safe Mode in the Identify bulk controls, with Shift+B or under Advanced Settings > Bulk Action Settings. The preference survives reloads and keeps bulk actions and shortcuts available (#81).
+
+### Fixed
+- The expanded bulk action menu stays above individual action buttons when they overlap (#81).
+- Identify uses more compact controls on smaller desktop windows. The Select multiple label wraps within narrow button stacks. Custom button heights and touch sizing still apply. Turn off Dynamic sizing in the gear menu or under Advanced Settings > Button Layout to keep standard sizes (#81).
+- Opening an observation on Identify hides the bulk controls, including CSV Loader, until the observation closes (#81).
+
 ## [3.6.0] - 2026-12-12
 
 ### Added
@@ -278,7 +288,8 @@ First tagged release as a standalone repository. The tool itself — previously 
 
 Initial port of the existing tool from the Phenology repo into its own standalone repository. Used in unpacked / dev-install form by existing users while release-prep work was completed for 3.1.
 
-[Unreleased]: https://github.com/Megachile/inathelperJS/compare/v3.6.0...HEAD
+[Unreleased]: https://github.com/Megachile/inathelperJS/compare/v3.6.1...HEAD
+[3.6.1]: https://github.com/Megachile/inathelperJS/releases/tag/v3.6.1
 [3.6.0]: https://github.com/Megachile/inathelperJS/releases/tag/v3.6.0
 [3.5.1]: https://github.com/Megachile/inathelperJS/releases/tag/v3.5.1
 [3.5.0]: https://github.com/Megachile/inathelperJS/commit/bafd9a0
