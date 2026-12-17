@@ -17,9 +17,13 @@ Configuration lives on the options page. Multiple "configuration sets" let you s
 
 ### Apply several buttons together
 
+Hover over the checkmark icon or focus it with the keyboard to see **Select multiple**. On the Identify and Explore grids, starting a selection opens bulk mode so you can pick observations. To hide the icon and disable Shift-click selection of action buttons, check **Disable Select multiple** under **Advanced Settings > Button Layout**.
+
 On an individual observation page or in an open Identify observation, choose **Select multiple** or Shift-click the first action. Click buttons to select or deselect them. Press **Enter** or click **Apply** to run them in selection order. **Esc** cancels before submission. Normal clicks outside selection mode still run immediately. If refresh is enabled, the page refreshes once after all actions succeed.
 
 ### Bulk actions on Identify and Explore
+
+**Shift+B** shows or hides the action panel temporarily in the current tab. To keep it hidden by default on Identify, turn on **Bulk only** beside **Safe Mode** or under **Advanced Settings > Bulk Action Settings**.
 
 1. Choose **Enable Bulk Action Mode** (Alt+M) on either grid. Explore also supports its list and map sidebar.
 2. Click observations or Shift-click a range. **Select All** includes all loaded results in the active view, including those scrolled out of sight. Ctrl/Cmd-click preserves normal link behavior.

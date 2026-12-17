@@ -956,7 +956,7 @@ body { color: #22332d; font-size: 15px; }
                     </div>
                     <div class="setting-item">
                         <input type="checkbox" id="hideIdentifyPanel">
-                        <label for="hideIdentifyPanel">Bulk only on Identify (Shift+B). Hide the action panel. Keep actions available in bulk mode and via shortcuts.</label>
+                        <label for="hideIdentifyPanel">Bulk only on Identify. Hide the action panel by default. Keep actions available in bulk mode and via shortcuts.</label>
                     </div>
                     <p>For bulk-only use, leave Hide Button and Disable Configuration unchecked on the actions you want.</p>
                 </div>
@@ -965,8 +965,12 @@ body { color: #22332d; font-size: 15px; }
                 <h3 id="button-layout-toggle" style="cursor: pointer; font-size: 1.1em;">Button Layout [+]</h3>
                 <div id="button-layout-settings" style="display: none; margin-top: 10px;">
                     <div class="setting-item">
+                        <input type="checkbox" id="disableSelectMultiple">
+                        <label for="disableSelectMultiple">Disable Select multiple. Hide the icon and turn off Shift-click selection of action buttons.</label>
+                    </div>
+                    <div class="setting-item">
                         <input type="checkbox" id="identifyDynamicSizing" checked>
-                        <label for="identifyDynamicSizing">Dynamic sizing on Identify. Use smaller text and less spacing in smaller desktop windows.</label>
+                        <label for="identifyDynamicSizing">Dynamic sizing. Use smaller text and less spacing in smaller desktop windows.</label>
                     </div>
                     <div class="setting-item" style="flex-direction: column; align-items: flex-start;">
                         <label for="buttonMinWidth" style="margin-bottom: 5px;">Minimum button width (px):</label>
@@ -998,7 +1002,7 @@ body { color: #22332d; font-size: 15px; }
             <div class="hardcoded-shortcuts">
                 <h3 id="hardcoded-shortcuts-toggle" style="cursor: pointer; font-size: 1.1em;">General Shortcuts [+]</h3>
                 <ul id="hardcoded-shortcuts-list" style="display: none;">
-                    <li>Shift + B: Toggle the action panel (saved on Identify)</li>
+                    <li>Shift + B: Toggle the action panel temporarily in this tab</li>
                     <li>Shift + V: Toggle bulk action box</li>
                     <li>Alt + N: Cycle button position</li>
                     <li>Ctrl + Shift + R: Toggle refresh</li>

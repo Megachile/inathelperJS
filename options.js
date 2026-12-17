@@ -26,7 +26,7 @@ const forbiddenShortcuts = [
     { ctrlKey: true, shiftKey: true, key: 'W' },  // Close window
     { ctrlKey: true, shiftKey: true, key: 'T' }, // Reopen closed tab
     { altKey: true, key: 'B' },  // Firefox bookmarks
-    { shiftKey: true, key: 'B' },  // Cycle button position
+    { shiftKey: true, key: 'B' },  // Toggle the action panel temporarily
     { altKey: true, key: 'N' },    // Toggle button visibility
     { ctrlKey: true, shiftKey: true, key: 'R' },  // Toggle refresh
     { altKey: true, key: 'H' },     // Toggle shortcut list
@@ -116,7 +116,12 @@ document.addEventListener('DOMContentLoaded', function() {
     document.getElementById('autoRefreshAfterBulk').addEventListener('change', saveBulkActionSettings);
     const hidePanel = document.getElementById('hideIdentifyPanel');
     const dynamicSizing = document.getElementById('identifyDynamicSizing');
-    browserAPI.storage.local.get(['identifyPanelHidden', 'identifyDynamicSizing'], data => {
+    const disableSelection = document.getElementById('disableSelectMultiple');
+    disableSelection.addEventListener('change', () => {
+        browserAPI.storage.local.set({ disableSelectMultiple: disableSelection.checked });
+    });
+    browserAPI.storage.local.get(['identifyPanelHidden', 'identifyDynamicSizing', 'disableSelectMultiple'], data => {
+        disableSelection.checked = !!data.disableSelectMultiple;
         dynamicSizing.checked = data.identifyDynamicSizing !== false;
         hidePanel.checked = !!data.identifyPanelHidden;
     });
@@ -3601,9 +3606,12 @@ function saveBulkActionSettings() {
     browserAPI.storage.local.set(settings);
 }
 
-// Reflect Shift+B and Shift+V while Options is open.
+// Reflect layout and bulk control changes while Options is open.
 browserAPI.storage.onChanged.addListener(function(changes, namespace) {
     if (namespace !== 'local') return;
+    if (changes.disableSelectMultiple) {
+        document.getElementById('disableSelectMultiple').checked = !!changes.disableSelectMultiple.newValue;
+    }
     if (changes.identifyDynamicSizing) {
         document.getElementById('identifyDynamicSizing').checked = changes.identifyDynamicSizing.newValue !== false;
     }

@@ -5,6 +5,7 @@ const src = fs.readFileSync(require.resolve('../content.js'), 'utf8');
 function setup(pathname = '/observations/123') {
     document.body.innerHTML = '<div id="bar"></div><div id="actions"></div><textarea></textarea>';
     const s = {
+        browserAPI: { storage: { local: { get: jest.fn() } } },
         selectedObservations: new Set(), validateAndRunBulkAction: jest.fn(async () => {}),
         bulkActionModeEnabled: false, bulkActionManuallyHidden: false,
         enableBulkActionMode: jest.fn(), applyBulkActionFromShortcut: jest.fn(),
@@ -17,6 +18,7 @@ function setup(pathname = '/observations/123') {
     };
     vm.runInNewContext(src.slice(src.indexOf('const individualPage'), src.indexOf('buttonDiv.insertBefore(dragHandle')) +
         src.slice(src.indexOf('function createButton(config)'), src.indexOf('function formatShortcut(')), s);
+    vm.runInNewContext('hasVisibleActions = true; renderSelection();', s);
     s.createButton({ name: 'A', actions: [1,2] });
     s.createButton({ name: 'B', actions: [3] });
     const [a,b] = s.buttonContainer.querySelectorAll('button');
@@ -41,7 +43,7 @@ test('select, deselect and apply once in selection order with one refresh', asyn
     await new Promise(resolve => setTimeout(resolve, 0));
     expect(s.performActions.mock.calls).toEqual([[[3,1,2], '123']]);
     expect(s.refreshObservation).toHaveBeenCalledTimes(1);
-    expect(toggle.textContent).toBe('Select multiple');
+    expect(toggle.getAttribute('aria-label')).toBe('Select multiple');
     expect(b.hasAttribute('aria-pressed')).toBe(false);
 });
 
@@ -150,4 +152,61 @@ test('cancelling the last field prompt leaves all actions untouched and performs
     expect(await s.performActions(actions, '123')).toEqual([]);
     expect(s.performSingleAction).not.toHaveBeenCalled();
     expect(actions.slice(1)).toEqual([prompt,prompt]);
+});
+
+test('the selection icon becomes an explicit cancel or apply button', () => {
+    const {s, a, toggle, key} = setup();
+    expect(toggle.hidden).toBe(false);
+    expect(toggle.getAttribute('aria-label')).toBe('Select multiple');
+    toggle.click();
+    expect(toggle.textContent).toBe('Cancel selection');
+    expect(toggle.hasAttribute('aria-label')).toBe(false);
+    a.click();
+    expect(toggle.textContent).toContain('Apply 1');
+    key('Escape');
+    expect(toggle.getAttribute('aria-label')).toBe('Select multiple');
+});
+
+test.each(['/observations/123', '/observations', '/observations/identify'])('disabling selection clears pending actions and blocks Shift-click on %s', path => {
+    const {s, a, toggle, key} = setup(path);
+    toggle.click();
+    a.click();
+    s.setSelectionDisabled(true);
+    expect(toggle.hidden).toBe(true);
+    expect(toggle.disabled).toBe(true);
+    expect(a.hasAttribute('aria-pressed')).toBe(false);
+    s.enableBulkActionMode.mockClear();
+    a.dispatchEvent(new MouseEvent('click', {shiftKey:true}));
+    expect(key('Enter')).toBe(false);
+    expect(s.enableBulkActionMode).not.toHaveBeenCalled();
+    expect(s.performActions).not.toHaveBeenCalled();
+    expect(s.validateAndRunBulkAction).not.toHaveBeenCalled();
+    s.setSelectionDisabled(false);
+    expect(toggle.hidden).toBe(false);
+    expect(toggle.disabled).toBe(false);
+});
+
+test('action names only have tooltips while clipped', () => {
+    const {a} = setup();
+    Object.defineProperty(a, 'scrollHeight', {value: 40});
+    Object.defineProperty(a, 'clientHeight', {value: 20, writable: true});
+    a.dispatchEvent(new MouseEvent('mouseenter'));
+    expect(a.title).toBe('A');
+    a.clientHeight = 40;
+    a.dispatchEvent(new MouseEvent('mouseenter'));
+    expect(a.hasAttribute('title')).toBe(false);
+});
+
+test.each(['/observations/identify', '/observations'])('%s opens bulk controls for grid selection and Escape cancels actions', path => {
+    const {s, a, toggle, key} = setup(path);
+    s.bulkActionManuallyHidden = true;
+    s.setBulkUiHidden = jest.fn();
+    toggle.click();
+    a.click();
+    expect(s.enableBulkActionMode).toHaveBeenCalledTimes(1);
+    expect(s.setBulkUiHidden).toHaveBeenCalledWith(false);
+    expect(toggle.textContent).toContain('Apply 1 to 0 obs');
+    expect(key('Escape')).toBe(true);
+    expect(a.hasAttribute('aria-pressed')).toBe(false);
+    expect(s.validateAndRunBulkAction).not.toHaveBeenCalled();
 });

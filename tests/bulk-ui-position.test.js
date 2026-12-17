@@ -190,7 +190,7 @@ describe('Bulk UI independent positioning (#61)', () => {
             }
         });
 
-        test.each([true, false])('Shift+B persists only on Identify (identifyPage=%s)', identifyPage => {
+        test.each([true, false])('Shift+B is temporary (identifyPage=%s)', identifyPage => {
             const set = jest.fn();
             const context = {
                 document, identifyPage, isButtonsVisible: true, resetButtonSelection: jest.fn(),
@@ -205,21 +205,17 @@ describe('Bulk UI independent positioning (#61)', () => {
             expect(context.resetButtonSelection).toHaveBeenCalledTimes(1);
             context.toggleButtonVisibility();
             expect(context.buttonDiv.style.display).toBe('');
-            if (identifyPage) {
-                expect(set.mock.calls).toEqual([[{ identifyPanelHidden: true }], [{ identifyPanelHidden: false }]]);
-            } else {
-                expect(set).not.toHaveBeenCalled();
-            }
+            expect(set).not.toHaveBeenCalled();
         });
 
         test('Bulk only is available beside Safe Mode before selection and survives a redraw (#81)', () => {
             document.body.innerHTML = '<div id="bulk-ui-wrapper"><div id="bulk-action-container"></div></div>';
             const context = {
-                document, identifyPage: true, isButtonsVisible: true, resetButtonSelection: jest.fn(),
+                document, identifyPage: true, bulkOnly: false, isButtonsVisible: true, resetButtonSelection: jest.fn(),
                 buttonDiv: document.createElement('div'), browserAPI: { storage: { local: { set: jest.fn() } } },
                 selectingButtons: false, bulkActionModeEnabled: true, selectedObservations: new Set(),
                 createSafeModeToggle: () => Object.assign(document.createElement('div'), { className: 'safe-mode-toggle' }),
-                createBulkActionButton: () => document.createElement('button'),
+                createBulkActionButton: jest.fn(() => document.createElement('button')),
                 selectAllObservations: jest.fn(), invertSelection: jest.fn(), clearSelection: jest.fn(),
                 applyBulkAction: jest.fn(), disableBulkActionMode: jest.fn(), showUndoRecordsModal: jest.fn(),
                 gridInfo: { forSet: () => [] }, currentSet: {}
@@ -237,11 +233,16 @@ describe('Bulk UI independent positioning (#61)', () => {
             expect(context.buttonDiv.style.display).toBe('none');
             context.updateBulkActionButtons();
             expect(toggle().getAttribute('aria-pressed')).toBe('true');
+            context.toggleButtonVisibility();
+            expect(context.buttonDiv.style.display).toBe('');
+            expect(toggle().getAttribute('aria-pressed')).toBe('true');
+            expect(context.browserAPI.storage.local.set.mock.calls).toEqual([[{identifyPanelHidden: true}]]);
             toggle().click();
             expect(context.buttonDiv.style.display).toBe('');
             context.identifyPage = false;
             context.updateBulkActionButtons();
             expect(toggle()).toBeNull();
+            expect(context.createBulkActionButton).toHaveBeenCalledWith('Exit Bulk Mode', context.disableBulkActionMode);
         });
 
         test('dynamic sizing updates both panels and the gear menu (#81)', () => {
@@ -249,13 +250,13 @@ describe('Bulk UI independent positioning (#61)', () => {
             const buttonDiv = document.createElement('div');
             const context = { document, buttonDiv };
             require('vm').runInNewContext(contentJs.slice(
-                contentJs.indexOf('function applyIdentifySizing('),
+                contentJs.indexOf('function applyDynamicSizing('),
                 contentJs.indexOf('function cycleButtonPosition(')
             ), context);
             const bulk = document.getElementById('bulk-ui-wrapper');
             const checkbox = document.getElementById('inathelper-dynamic-sizing');
             for (const enabled of [true, false]) {
-                context.applyIdentifySizing(enabled);
+                context.applyDynamicSizing(enabled);
                 expect(buttonDiv.classList.contains('inathelper-dynamic')).toBe(enabled);
                 expect(bulk.classList.contains('inathelper-dynamic')).toBe(enabled);
                 expect(checkbox.checked).toBe(enabled);

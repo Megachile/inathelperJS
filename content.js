@@ -64,6 +64,7 @@ let buttonPosition = 'bottom-right'; // Default position
 let idDisplay;
 let refreshEnabled = true;
 let isButtonsVisible = true;
+let bulkOnly = false;
 let customShortcuts = [];
 let lastKnownUpdate = 0;
 let shortcutListVisible = false;
@@ -394,21 +395,26 @@ function setActionPanelHidden(hidden) {
     if (hidden && isButtonsVisible) resetButtonSelection();
     isButtonsVisible = !hidden;
     buttonDiv.style.display = hidden ? 'none' : '';
+}
+
+// Shift+B only changes this tab. Bulk only is the saved Identify preference.
+function setBulkOnly(enabled) {
+    bulkOnly = enabled;
+    setActionPanelHidden(enabled);
     const toggle = document.getElementById('inathelper-bulk-only');
     if (toggle) renderBulkOnlyToggle(toggle);
 }
 
 function toggleButtonVisibility() {
     setActionPanelHidden(isButtonsVisible);
-    if (identifyPage) browserAPI.storage.local.set({ identifyPanelHidden: !isButtonsVisible });
 }
 
 function renderBulkOnlyToggle(toggle) {
-    toggle.setAttribute('aria-pressed', String(!isButtonsVisible));
-    toggle.textContent = isButtonsVisible ? 'Bulk only: off' : 'Bulk only: on';
+    toggle.setAttribute('aria-pressed', String(bulkOnly));
+    toggle.textContent = bulkOnly ? 'Bulk only: on' : 'Bulk only: off';
 }
 
-function applyIdentifySizing(enabled) {
+function applyDynamicSizing(enabled) {
     buttonDiv.classList.toggle('inathelper-dynamic', enabled);
     document.getElementById('bulk-ui-wrapper')?.classList.toggle('inathelper-dynamic', enabled);
     const checkbox = document.getElementById('inathelper-dynamic-sizing');
@@ -647,14 +653,6 @@ buttonDiv.appendChild(buttonContainer);
 document.body.appendChild(buttonDiv);
 
 const identifyPage = location.pathname.startsWith('/observations/identify');
-if (identifyPage) {
-    buttonDiv.classList.add('inathelper-identify');
-    browserAPI.storage.local.get(['identifyPanelHidden', 'identifyDynamicSizing'], data => {
-        setActionPanelHidden(!!data.identifyPanelHidden);
-        applyIdentifySizing(data.identifyDynamicSizing !== false);
-    });
-}
-
 // --- Free positioning & resizing (issue #54) ---------------------------------
 // Beyond the four corner presets (Alt+N), the whole button cluster can be
 // dragged anywhere via a grip handle and resized via a corner grip. The chosen
@@ -700,6 +698,7 @@ function actionTarget() {
 }
 
 function startButtonSelection() {
+    if (selectionDisabled) return false;
     selectionTarget = actionTarget();
     if (!selectionTarget) {
         displayWarning('Wait for the observation to load before selecting buttons.');
@@ -723,13 +722,29 @@ selectMultiple.hidden = true;
 dragHandle.appendChild(selectMultiple);
 dragHandle.appendChild(gearButton);
 
+let selectionDisabled = false;
+let hasVisibleActions = false;
+
+function setSelectionDisabled(disabled) {
+    selectionDisabled = disabled;
+    if (disabled && selectingButtons) resetButtonSelection();
+    else renderSelection();
+}
+
 function renderSelection() {
-    selectMultiple.disabled = applyingSelection;
+    selectMultiple.hidden = selectionDisabled || !hasVisibleActions;
+    selectMultiple.disabled = selectionDisabled || applyingSelection;
     selectMultiple.setAttribute('aria-pressed', String(selectingButtons));
     const scope = selectionTarget === 'bulk' ? ' to ' + selectedObservations.size + ' obs' : '';
+    if (!selectingButtons && !applyingSelection) {
+        selectMultiple.setAttribute('aria-label', 'Select multiple');
+        selectMultiple.innerHTML = '<span aria-hidden="true">&#9745;</span><span class="selection-label">Select multiple</span>';
+        return;
+    }
+    selectMultiple.removeAttribute('aria-label');
     selectMultiple.textContent = applyingSelection ? 'Applying...'
         : pendingButtons.size ? 'Apply ' + pendingButtons.size + scope + ' (Enter)'
-        : selectingButtons ? 'Cancel selection' : 'Select multiple';
+        : 'Cancel selection';
 }
 
 function resetButtonSelection() {
@@ -818,6 +833,14 @@ function handleSelectionKey(event) {
 document.addEventListener('keydown', event => {
     if (handleSelectionKey(event)) event.stopImmediatePropagation();
 }, true);
+
+// Keep the original storage key so existing sizing preferences carry over.
+browserAPI.storage.local.get(['identifyPanelHidden', 'identifyDynamicSizing', 'disableSelectMultiple'], data => {
+    if (identifyPage) setBulkOnly(!!data.identifyPanelHidden);
+    applyDynamicSizing(data.identifyDynamicSizing !== false);
+    setSelectionDisabled(!!data.disableSelectMultiple);
+});
+
 buttonDiv.insertBefore(dragHandle, buttonContainer);
 
 // Gear toggles the menu; click-away closes it.
@@ -1767,6 +1790,18 @@ style.textContent += `
       font: 13px/1.3 sans-serif;
       cursor: pointer;
   }
+  #button-drag-handle #inathelper-select-multiple[aria-label] {
+      background: transparent;
+      border: 0;
+      padding: 0;
+      font-size: 18px;
+  }
+  #inathelper-select-multiple .selection-label { display: none; }
+  #inathelper-select-multiple:is(:hover, :focus-visible) .selection-label {
+      display: inline;
+      margin-left: 4px;
+      font: 13px/1.3 sans-serif;
+  }
   #inathelper-select-multiple[aria-pressed="true"],
   #custom-extension-container .button-ph button[aria-pressed="true"] {
       background: #12598b !important;
@@ -1820,6 +1855,7 @@ style.textContent += `
           --default-button-min-height: min(44px, var(--button-max-height, 44px));
       }
       #custom-extension-wrapper #button-move-grip,
+      #custom-extension-wrapper #inathelper-select-multiple:not([hidden]),
       #custom-extension-wrapper #button-gear {
           display: inline-grid;
           place-items: center;
@@ -1929,10 +1965,10 @@ style.textContent += `
         border-radius: 4px;
         padding: 10px 20px;
     }
-    #bulk-ui-wrapper.inathelper-identify {
+    #bulk-ui-wrapper {
         max-width: calc(100vw - 20px);
     }
-    .inathelper-identify #bulk-action-container > div {
+    #bulk-ui-wrapper #bulk-action-container > div {
         flex-wrap: wrap;
     }
     @media (max-width: 1400px) and (pointer: fine), (max-height: 800px) and (pointer: fine) {
@@ -2020,13 +2056,13 @@ style.textContent += `
         opacity: 1;
         pointer-events: auto;
     }
-    .inathelper-identify #sort-buttons-container {
+    #custom-extension-wrapper #sort-buttons-container {
         width: max-content;
         max-width: calc(100vw - 20px);
         flex-wrap: wrap;
         row-gap: 4px;
     }
-    .inathelper-identify:not(.menu-open) #sort-buttons-container {
+    #custom-extension-wrapper:not(.menu-open) #sort-buttons-container {
         visibility: hidden;
     }
     #inathelper-sizing-label, #inathelper-bulk-only {
@@ -3023,21 +3059,19 @@ function createDynamicButtons() {
         document.head.appendChild(style);
 
         sortButtonContainer.appendChild(sortButtonWrapper);
-        if (identifyPage) {
-            const label = document.createElement('label');
-            label.id = 'inathelper-sizing-label';
-            label.title = 'Use compact controls on smaller Identify windows';
-            const sizing = document.createElement('input');
-            sizing.type = 'checkbox';
-            sizing.id = 'inathelper-dynamic-sizing';
-            sizing.checked = buttonDiv.classList.contains('inathelper-dynamic');
-            sizing.onchange = () => {
-                applyIdentifySizing(sizing.checked);
-                browserAPI.storage.local.set({ identifyDynamicSizing: sizing.checked });
-            };
-            label.append(sizing, 'Dynamic sizing');
-            sortButtonContainer.appendChild(label);
-        }
+        const label = document.createElement('label');
+        label.id = 'inathelper-sizing-label';
+        label.title = 'Use compact controls on smaller desktop windows';
+        const sizing = document.createElement('input');
+        sizing.type = 'checkbox';
+        sizing.id = 'inathelper-dynamic-sizing';
+        sizing.checked = buttonDiv.classList.contains('inathelper-dynamic');
+        sizing.onchange = () => {
+            applyDynamicSizing(sizing.checked);
+            browserAPI.storage.local.set({ identifyDynamicSizing: sizing.checked });
+        };
+        label.append(sizing, 'Dynamic sizing');
+        sortButtonContainer.appendChild(label);
    
         sortButton.addEventListener('click', toggleSortDropdown);
     
@@ -3090,10 +3124,10 @@ function createDynamicButtons() {
             }
         });
 
-        const hasVisibleButtons = orderedButtons.some(isVisibleActionButton);
-        selectMultiple.hidden = !hasVisibleButtons;
-        buttonDiv.classList.toggle('empty-set', !hasVisibleButtons);
-        if (!hasVisibleButtons) {
+        hasVisibleActions = orderedButtons.some(isVisibleActionButton);
+        renderSelection();
+        buttonDiv.classList.toggle('empty-set', !hasVisibleActions);
+        if (!hasVisibleActions) {
             const placeholder = document.createElement('button');
             placeholder.type = 'button';
             placeholder.id = 'empty-set-placeholder';
@@ -3224,7 +3258,14 @@ function createButton(config) {
     
     let button = document.createElement('button');
     button.innerText = config.name;
-    button.title = config.name;
+    // Custom size limits can clip the label. Recheck after layout changes.
+    button.addEventListener('mouseenter', () => {
+        if (button.scrollWidth > button.clientWidth || button.scrollHeight > button.clientHeight) {
+            button.title = config.name;
+        } else {
+            button.removeAttribute('title');
+        }
+    });
     button.style.width = '100%';
     button.style.height = '100%';
     button.style.border = 'none';
@@ -3246,6 +3287,8 @@ function createButton(config) {
     button.onclick = function(e) {
         if (editModeEnabled || applyingSelection || window.isBulkActionSelectionModalOpen) return;
         if (selectingButtons || e.shiftKey) {
+            // A disabled Shift-click must never submit an action immediately.
+            if (selectionDisabled) return;
             if (!config.buttonHidden) togglePendingButton(this, config);
             return;
         }
@@ -3634,10 +3677,7 @@ function createBulkActionButtons() {
     // 1. Create a single parent wrapper for all bulk UI
     const bulkUiWrapper = document.createElement('div');
     bulkUiWrapper.id = 'bulk-ui-wrapper'; // New ID for the wrapper
-    if (identifyPage) {
-        bulkUiWrapper.classList.add('inathelper-identify');
-        bulkUiWrapper.classList.toggle('inathelper-dynamic', buttonDiv.classList.contains('inathelper-dynamic'));
-    }
+    bulkUiWrapper.classList.toggle('inathelper-dynamic', buttonDiv.classList.contains('inathelper-dynamic'));
     bulkUiWrapper.style.position = 'fixed';
     bulkUiWrapper.style.zIndex = '10000'; // Collapsed controls stay below the individual actions.
     
@@ -5025,11 +5065,14 @@ browserAPI.storage.onChanged.addListener(function(changes, namespace) {
             updateBulkButtonPosition();
         }
 
-        if (identifyPage && changes.identifyDynamicSizing) {
-            applyIdentifySizing(changes.identifyDynamicSizing.newValue !== false);
+        if (changes.disableSelectMultiple) {
+            setSelectionDisabled(!!changes.disableSelectMultiple.newValue);
+        }
+        if (changes.identifyDynamicSizing) {
+            applyDynamicSizing(changes.identifyDynamicSizing.newValue !== false);
         }
         if (identifyPage && changes.identifyPanelHidden) {
-            setActionPanelHidden(!!changes.identifyPanelHidden.newValue);
+            setBulkOnly(!!changes.identifyPanelHidden.newValue);
         }
 
         if (changes.bulkUiHidden) {
@@ -5453,8 +5496,11 @@ function updateBulkActionButtons() {
             toggle.type = 'button';
             toggle.id = 'inathelper-bulk-only';
             toggle.setAttribute('aria-label', 'Bulk only');
-            toggle.title = 'Hide or show the individual action panel (Shift+B). Shortcuts still work.';
-            toggle.onclick = toggleButtonVisibility;
+            toggle.title = 'Save whether the action panel starts hidden on Identify. Shift+B toggles it temporarily.';
+            toggle.onclick = () => {
+                setBulkOnly(!bulkOnly);
+                browserAPI.storage.local.set({ identifyPanelHidden: bulkOnly });
+            };
             renderBulkOnlyToggle(toggle);
             buttonWrapper.appendChild(toggle);
         }
@@ -5464,7 +5510,7 @@ function updateBulkActionButtons() {
         const invertSelectionButton = createBulkActionButton('Invert Selection', invertSelection);
         const clearSelectionButton = createBulkActionButton('Clear Selection', clearSelection);
         const chooseActionButton = createBulkActionButton('Choose an action…', applyBulkAction);
-        const disableBulkModeButton = createBulkActionButton('Disable Bulk Mode', disableBulkActionMode);
+        const disableBulkModeButton = createBulkActionButton('Exit Bulk Mode', disableBulkActionMode);
         const showUndoRecordsButton = createBulkActionButton('Show Undo Records', showUndoRecordsModal);
 
         // Add buttons to wrapper
