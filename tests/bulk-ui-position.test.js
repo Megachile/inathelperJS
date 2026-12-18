@@ -190,28 +190,52 @@ describe('Bulk UI independent positioning (#61)', () => {
             }
         });
 
-        test.each([true, false])('Shift+B is temporary (identifyPage=%s)', identifyPage => {
+        test.each([
+            ['/observations/identify', true],
+            ['/observations', true],
+            ['/observations/42', false]
+        ])('%s shares the saved action panel preference and keeps Shift+B temporary', (pathname, hasBulk) => {
+            document.body.innerHTML = '';
+            const location = { pathname };
             const set = jest.fn();
+            const onChanged = { addListener: jest.fn() };
             const context = {
-                document, identifyPage, isButtonsVisible: true, resetButtonSelection: jest.fn(),
-                buttonDiv: document.createElement('div'), browserAPI: { storage: { local: { set } } }
+                document, location, window: { location, addEventListener: jest.fn() },
+                buttonDiv: document.createElement('div'), isButtonsVisible: true, panelHiddenByDefault: false,
+                browserAPI: { storage: { onChanged, local: {
+                    get: (keys, callback) => callback({ identifyPanelHidden: keys.includes('identifyPanelHidden') }),
+                    set
+                } } },
+                debugLog: jest.fn(), setTimeout: jest.fn(), currentObservationId: null,
+                resetButtonSelection: jest.fn(), setSelectionDisabled: jest.fn(),
+                extractObservationId: jest.fn(), createOrUpdateIdDisplay: jest.fn(),
+                createDynamicButtons: jest.fn(), createBulkActionButtons: jest.fn(), updateSelectedObservations: jest.fn()
             };
-            require('vm').runInNewContext(contentJs.slice(
-                contentJs.indexOf('function setActionPanelHidden('),
-                contentJs.indexOf('function cycleButtonPosition(')
-            ), context);
-            context.toggleButtonVisibility();
+            const section = (start, end) => contentJs.slice(contentJs.indexOf(start), contentJs.indexOf(end, contentJs.indexOf(start)));
+            require('vm').runInNewContext(
+                section('function setActionPanelHidden(', 'function cycleButtonPosition(') +
+                section('function isExplorePage()', 'function observationSelector()') +
+                section("browserAPI.storage.local.get(['identifyPanelHidden'", 'buttonDiv.insertBefore(dragHandle') +
+                section('browserAPI.storage.onChanged.addListener(function(changes, namespace)', 'function loadConfigurationSets()') +
+                section("window.addEventListener('load', () =>", 'function updateRefreshIndicator('), context);
+            context.window.addEventListener.mock.calls[0][1]();
+            expect(context.createBulkActionButtons).toHaveBeenCalledTimes(hasBulk ? 1 : 0);
             expect(context.buttonDiv.style.display).toBe('none');
-            expect(context.resetButtonSelection).toHaveBeenCalledTimes(1);
             context.toggleButtonVisibility();
             expect(context.buttonDiv.style.display).toBe('');
+            expect(context.panelHiddenByDefault).toBe(true);
             expect(set).not.toHaveBeenCalled();
+            const changed = onChanged.addListener.mock.calls[0][0];
+            for (const hidden of [false, true, false]) {
+                changed({ identifyPanelHidden: {newValue: hidden} }, 'local');
+                expect(context.buttonDiv.style.display).toBe(hidden ? 'none' : '');
+            }
         });
 
         test('Bulk only is available beside Safe Mode before selection and survives a redraw (#81)', () => {
             document.body.innerHTML = '<div id="bulk-ui-wrapper"><div id="bulk-action-container"></div></div>';
             const context = {
-                document, identifyPage: true, bulkOnly: false, isButtonsVisible: true, resetButtonSelection: jest.fn(),
+                document, panelHiddenByDefault: false, isButtonsVisible: true, resetButtonSelection: jest.fn(),
                 buttonDiv: document.createElement('div'), browserAPI: { storage: { local: { set: jest.fn() } } },
                 selectingButtons: false, bulkActionModeEnabled: true, selectedObservations: new Set(),
                 createSafeModeToggle: () => Object.assign(document.createElement('div'), { className: 'safe-mode-toggle' }),
@@ -239,9 +263,9 @@ describe('Bulk UI independent positioning (#61)', () => {
             expect(context.browserAPI.storage.local.set.mock.calls).toEqual([[{identifyPanelHidden: true}]]);
             toggle().click();
             expect(context.buttonDiv.style.display).toBe('');
-            context.identifyPage = false;
+            expect(context.browserAPI.storage.local.set).toHaveBeenLastCalledWith({identifyPanelHidden: false});
             context.updateBulkActionButtons();
-            expect(toggle()).toBeNull();
+            expect(toggle().getAttribute('aria-pressed')).toBe('false');
             expect(context.createBulkActionButton).toHaveBeenCalledWith('Exit Bulk Mode', context.disableBulkActionMode);
         });
 

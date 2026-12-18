@@ -21,9 +21,13 @@ Hover over the checkmark icon or focus it with the keyboard to see **Select mult
 
 On an individual observation page or in an open Identify observation, choose **Select multiple** or Shift-click the first action. Click buttons to select or deselect them. Press **Enter** or click **Apply** to run them in selection order. **Esc** cancels before submission. Normal clicks outside selection mode still run immediately. If refresh is enabled, the page refreshes once after all actions succeed.
 
+### Action panel visibility
+
+**Advanced Settings > Button Layout > Hide action panel by default** applies to Identify, Explore and individual observations. **Bulk only** beside **Safe Mode** on Identify and Explore changes the same setting. Shortcuts remain available. Press **Shift+B** to show or hide the panel temporarily in the current tab.
+
 ### Bulk actions on Identify and Explore
 
-**Shift+B** shows or hides the action panel temporarily in the current tab. To keep it hidden by default on Identify, turn on **Bulk only** beside **Safe Mode** or under **Advanced Settings > Bulk Action Settings**.
+If the progress window still says **Fetching observation data** after 30 seconds, use **Copy diagnostic report** in that window. The batch continues running. The latest snapshot is also available in **Options > Report an Issue or Suggest a Feature**, even after a reload. You can review, copy or delete it there. The extension never sends it automatically.
 
 1. Choose **Enable Bulk Action Mode** (Alt+M) on either grid. Explore also supports its list and map sidebar.
 2. Click observations or Shift-click a range. **Select All** includes all loaded results in the active view, including those scrolled out of sight. Ctrl/Cmd-click preserves normal link behavior.

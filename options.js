@@ -114,7 +114,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Event Listener for bulk action settings
     document.getElementById('autoRefreshAfterBulk').addEventListener('change', saveBulkActionSettings);
-    const hidePanel = document.getElementById('hideIdentifyPanel');
+    const hidePanel = document.getElementById('hideActionPanel');
     const dynamicSizing = document.getElementById('identifyDynamicSizing');
     const disableSelection = document.getElementById('disableSelectMultiple');
     disableSelection.addEventListener('change', () => {
@@ -255,6 +255,13 @@ document.addEventListener('DOMContentLoaded', function() {
         showUndoRecordsButton.addEventListener('click', showUndoRecordsModal);
     }
 
+    browserAPI.storage.local.get('lastBulkStartupReport', data => {
+        displayBulkStartupReport(data.lastBulkStartupReport);
+    });
+    document.getElementById('clearBulkStartupReport').onclick = () => {
+        browserAPI.storage.local.remove('lastBulkStartupReport');
+    };
+
     // Event Listener for in-extension issue reporter
     const issueReporterSubmit = document.getElementById('issueReporterSubmit');
     if (issueReporterSubmit) {
@@ -264,6 +271,14 @@ document.addEventListener('DOMContentLoaded', function() {
     // Storage change listener (only one needed)
     browserAPI.storage.onChanged.addListener(handleStorageChangeForOptionsPage); // Ensure this is the intended single handler
 });
+
+function displayBulkStartupReport(report) {
+    const section = document.getElementById('bulkStartupReport');
+    const controls = document.getElementById('bulkStartupReportControls');
+    section.hidden = !report;
+    if (report) showBulkReport(controls, report);
+    else controls.replaceChildren();
+}
 
 function detectBrowserAndVersion() {
     const ua = navigator.userAgent;
@@ -2426,6 +2441,9 @@ function populateFieldDatalist() {
 
 function handleStorageChangeForOptionsPage(changes, areaName) { // Was handleStorageChangesForOptionsPage
     if (areaName === 'local') {
+        if (changes.lastBulkStartupReport) {
+            displayBulkStartupReport(changes.lastBulkStartupReport.newValue);
+        }
         let needsFullDisplayRefresh = false; // Renamed from needsDisplayRefresh for clarity
 
         if (buttonDimensionKeys.some(key => key in changes)) {
@@ -3616,7 +3634,7 @@ browserAPI.storage.onChanged.addListener(function(changes, namespace) {
         document.getElementById('identifyDynamicSizing').checked = changes.identifyDynamicSizing.newValue !== false;
     }
     if (changes.identifyPanelHidden) {
-        document.getElementById('hideIdentifyPanel').checked = !!changes.identifyPanelHidden.newValue;
+        document.getElementById('hideActionPanel').checked = !!changes.identifyPanelHidden.newValue;
     }
     if (!changes.bulkUiHidden) return;
     const box = document.getElementById('hideBulkUi');

@@ -1477,6 +1477,31 @@ function createProgressBar() {
     return progressBarContainer;
 }
 
+// Shared by the progress dialog and Options. Never copy anything automatically.
+function showBulkReport(container, report) {
+    container.replaceChildren();
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    copy.textContent = 'Copy diagnostic report';
+    const text = document.createElement('textarea');
+    text.readOnly = true;
+    text.rows = 5;
+    text.setAttribute('aria-label', 'Bulk action diagnostic report');
+    text.style.cssText = 'display:block;width:100%;box-sizing:border-box;font:12px monospace;margin:8px 0';
+    text.value = report;
+    copy.onclick = async () => {
+        try {
+            await navigator.clipboard.writeText(report);
+            copy.textContent = 'Report copied';
+        } catch {
+            text.focus();
+            text.select();
+            copy.textContent = 'Selected for manual copying';
+        }
+    };
+    container.append(text, copy);
+}
+
 async function updateProgressBar(progressFill, progress) {
     return new Promise(resolve => {
         requestAnimationFrame(() => {
@@ -1487,7 +1512,7 @@ async function updateProgressBar(progressFill, progress) {
     });
 }
 
-async function makeAPIRequest(endpoint, options = {}) {
+async function makeAPIRequest(endpoint, options = {}, trace) {
     const jwt = await getJWT();
     if (!jwt) {
         console.error('No JWT available');
@@ -1517,11 +1542,15 @@ async function makeAPIRequest(endpoint, options = {}) {
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
         let response;
         try {
+            trace?.('attempt', attempt + 1);
             response = await fetch(fullUrl, fetchOptions);
+            trace?.('HTTP', response.status);
         } catch (networkError) {
+            trace?.('network error');
             // TypeError → DNS failure, offline, CORS preflight failure, etc.
             if (attempt < maxRetries) {
                 const delay = baseDelay * Math.pow(2, attempt);
+                trace?.('network retry ms', delay);
                 await new Promise(r => setTimeout(r, delay));
                 continue;
             }
@@ -1535,11 +1564,13 @@ async function makeAPIRequest(endpoint, options = {}) {
             const delay = !isNaN(retryAfterSeconds) && retryAfterSeconds > 0
                 ? retryAfterSeconds * 1000
                 : baseDelay * Math.pow(2, attempt);
+            trace?.('429 retry ms', delay);
             await new Promise(r => setTimeout(r, delay));
             continue;
         }
 
         const responseText = await response.text();
+        trace?.('body received');
         if (!response.ok) {
             const error = new Error(`HTTP error! status: ${response.status}, body: ${responseText}`);
             error.status = response.status;
@@ -1689,7 +1720,7 @@ function affectedObservationIds(summaryByActionType) {
 // getting transparent throttle backoff. Use this instead of raw `fetch` in any handler
 // that may run in a parallelized bulk loop. (makeAPIRequest already has its own retry;
 // don't double-wrap.)
-async function safeFetch(url, options = {}) {
+async function safeFetch(url, options = {}, trace) {
     const maxRetries = options.maxRetries ?? 3;
     const baseDelay = options.baseDelay ?? 200;
     const fetchOptions = {...options};
@@ -1699,10 +1730,15 @@ async function safeFetch(url, options = {}) {
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
         let response;
         try {
+            trace?.('attempt', attempt + 1);
             response = await fetch(url, fetchOptions);
+            trace?.('HTTP', response.status);
         } catch (networkError) {
+            trace?.('network error');
             if (attempt < maxRetries) {
-                await new Promise(r => setTimeout(r, baseDelay * Math.pow(2, attempt)));
+                const delay = baseDelay * Math.pow(2, attempt);
+                trace?.('network retry ms', delay);
+                await new Promise(r => setTimeout(r, delay));
                 continue;
             }
             throw networkError;
@@ -1713,6 +1749,7 @@ async function safeFetch(url, options = {}) {
             const delay = !isNaN(raSeconds) && raSeconds > 0
                 ? raSeconds * 1000
                 : baseDelay * Math.pow(2, attempt);
+            trace?.('429 retry ms', delay);
             await new Promise(r => setTimeout(r, delay));
             continue;
         }

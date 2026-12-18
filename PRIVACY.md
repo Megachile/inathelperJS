@@ -1,6 +1,6 @@
 # Privacy Policy — iNaturalist Metadata Tool
 
-**Effective date:** 2026-12-06
+**Effective date:** 2026-12-17
 
 This is the privacy policy for the **iNaturalist Metadata Tool** browser extension (the "Extension"). It's deliberately short because the Extension is built so that there is very little to disclose.
 
@@ -13,6 +13,7 @@ Your settings and action history stay in your browser. The Extension sends your 
 **Stored on your device only (via `browser.storage.local`):**
 - Your button configurations, keyboard shortcuts, configuration sets, personal-list selections, and similar settings you create on the Extension's options page.
 - Your bulk action and undo records, the last iNaturalist Network site you used, and a cached copy of your iNaturalist API token.
+- The latest slow bulk startup report, if one occurs. It includes timing, page type, batch size, whether actions are taxon IDs only, extension version, tab visibility, browser connectivity and diagnostic events such as HTTP status codes and retry delays. It excludes observation IDs, URLs, credentials and request or response contents. Delete it in Options under Report an Issue. Sharing is manual.
 
 Uninstalling the Extension or clearing its storage removes this local data.
 

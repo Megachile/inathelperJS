@@ -64,7 +64,7 @@ let buttonPosition = 'bottom-right'; // Default position
 let idDisplay;
 let refreshEnabled = true;
 let isButtonsVisible = true;
-let bulkOnly = false;
+let panelHiddenByDefault = false;
 let customShortcuts = [];
 let lastKnownUpdate = 0;
 let shortcutListVisible = false;
@@ -88,11 +88,11 @@ let lastClickedObservationElementForShiftSelect = null;
 const pendingOperations = new Map();
 
 
-async function getCurrentUserId() {
+async function getCurrentUserId(trace) {
     if (currentUserId) return currentUserId;
     
     try {
-        const response = await makeAPIRequest('/users/me');
+        const response = await makeAPIRequest('/users/me', {}, trace);
         currentUserId = response.results[0].id;
         return currentUserId;
     } catch (error) {
@@ -397,9 +397,9 @@ function setActionPanelHidden(hidden) {
     buttonDiv.style.display = hidden ? 'none' : '';
 }
 
-// Shift+B only changes this tab. Bulk only is the saved Identify preference.
-function setBulkOnly(enabled) {
-    bulkOnly = enabled;
+// Shift+B only changes this tab. The saved default applies to every action panel.
+function setPanelHiddenByDefault(enabled) {
+    panelHiddenByDefault = enabled;
     setActionPanelHidden(enabled);
     const toggle = document.getElementById('inathelper-bulk-only');
     if (toggle) renderBulkOnlyToggle(toggle);
@@ -410,8 +410,8 @@ function toggleButtonVisibility() {
 }
 
 function renderBulkOnlyToggle(toggle) {
-    toggle.setAttribute('aria-pressed', String(bulkOnly));
-    toggle.textContent = bulkOnly ? 'Bulk only: on' : 'Bulk only: off';
+    toggle.setAttribute('aria-pressed', String(panelHiddenByDefault));
+    toggle.textContent = panelHiddenByDefault ? 'Bulk only: on' : 'Bulk only: off';
 }
 
 function applyDynamicSizing(enabled) {
@@ -652,7 +652,6 @@ buttonContainer.id = 'custom-extension-container';
 buttonDiv.appendChild(buttonContainer);
 document.body.appendChild(buttonDiv);
 
-const identifyPage = location.pathname.startsWith('/observations/identify');
 // --- Free positioning & resizing (issue #54) ---------------------------------
 // Beyond the four corner presets (Alt+N), the whole button cluster can be
 // dragged anywhere via a grip handle and resized via a corner grip. The chosen
@@ -834,9 +833,9 @@ document.addEventListener('keydown', event => {
     if (handleSelectionKey(event)) event.stopImmediatePropagation();
 }, true);
 
-// Keep the original storage key so existing sizing preferences carry over.
+// Keep the original Identify keys so saved panel preferences carry over on all pages.
 browserAPI.storage.local.get(['identifyPanelHidden', 'identifyDynamicSizing', 'disableSelectMultiple'], data => {
-    if (identifyPage) setBulkOnly(!!data.identifyPanelHidden);
+    setPanelHiddenByDefault(!!data.identifyPanelHidden);
     applyDynamicSizing(data.identifyDynamicSizing !== false);
     setSelectionDisabled(!!data.disableSelectMultiple);
 });
@@ -1449,7 +1448,7 @@ async function addTag(observationId, tagText, addedTags = []) {
     }
 }
 
-async function addTaxonId(observationId, taxonId, comment = '', disagreement = false) {
+async function addTaxonId(observationId, taxonId, comment = '', disagreement = false, trace) {
     if (!observationId) {
         debugLog('No observation ID provided. Please select an observation first.');
         return { success: false, error: 'No observation ID provided' };
@@ -1479,8 +1478,9 @@ async function addTaxonId(observationId, taxonId, comment = '', disagreement = f
                 'Authorization': `Bearer ${jwt}`
             },
             body: JSON.stringify(data)
-        });
+        }, trace);
         const responseData = await response.json();
+        trace?.('ID response decoded');
         if (responseData.errors) {
             debugLog('Taxon ID not added:', responseData.errors);
             return { success: false, message: 'Taxon ID not added', data: responseData };
@@ -2551,7 +2551,7 @@ function showFieldPromptModal(fieldName, fieldDatatype, fieldAllowedValues, defa
     });
 }
 
-async function performSingleAction(action, observationId, addedTags, checkedField) {
+async function performSingleAction(action, observationId, addedTags, checkedField, trace) {
     switch (action.type) {
         case 'follow':
             const followState = await makeAPIRequest(`/observations/${observationId}/subscriptions`);
@@ -2675,7 +2675,7 @@ async function performSingleAction(action, observationId, addedTags, checkedFiel
             const commentResult = await addComment(observationId, action.commentBody);
             return { ...commentResult, commentUUID: commentResult.uuid };
         case 'addTaxonId':
-            const idResult = await addTaxonId(observationId, action.taxonId, action.comment, action.disagreement);
+            const idResult = await addTaxonId(observationId, action.taxonId, action.comment, action.disagreement, trace);
             return {
                 ...idResult,
                 identificationUUID: idResult.identificationUUID
@@ -4133,6 +4133,61 @@ function updateSelectedObservations() {
 }
 
 
+// #84: the UI still says Fetching until the first observation finishes.
+// Keep only fixed event labels and numbers. Never pass URLs, payloads or errors.
+function watchBulkStartup(modal, total, actions) {
+    const start = performance.now();
+    const events = [];
+    let stage = 'Reading observations';
+    let stopped = false;
+    const elapsed = () => Math.round(performance.now() - start);
+    const trace = (event, value) => {
+        if (stopped) return;
+        if (events.length === 32) events.shift();
+        events.push(elapsed() + ' ms  ' + event + (Number.isFinite(value) ? ' ' + value : ''));
+    };
+    const timer = setTimeout(async () => {
+        if (stopped || !modal.isConnected || modal.dataset.cancelled === 'true') return;
+        const progress = parseFloat(modal.querySelector('.progress-fill')?.style.width);
+        const report = [
+            'iNatHelper ' + browserAPI.runtime.getManifest().version + ' | Slow bulk startup',
+            new Date().toISOString() + ' | ' + elapsed() + ' ms elapsed',
+            (isExplorePage() ? 'Explore' : 'Identify') + ' | ' + total + ' observations | ' +
+                (actions.every(a => a.type === 'addTaxonId') ? 'Taxon ID only' : 'Other or combined actions'),
+            'Stage: ' + stage + ' | Bar: ' + (Number.isFinite(progress) ? progress + '%' : 'unknown'),
+            'Tab: ' + document.visibilityState + ' | Browser online: ' + navigator.onLine,
+            'Recent events (ms from start, requests can overlap)',
+            ...events
+        ].join('\n');
+        const notice = document.createElement('div');
+        const note = document.createElement('p');
+        note.setAttribute('role', 'status');
+        note.textContent = 'This batch is taking longer than usual. It is still running. You can copy this report to share with the developer.';
+        const controls = document.createElement('div');
+        showBulkReport(controls, report);
+        notice.append(note, controls);
+        modal.querySelector('#bulk-action-status').after(notice);
+        try {
+            await browserAPI.storage.local.set({ lastBulkStartupReport: report });
+            note.textContent += ' A copy is in Options under Report an Issue.';
+        } catch {
+            note.textContent += ' Local storage failed. Copy the report here.';
+        }
+    }, 30000);
+    return {
+        trace,
+        stage(name) {
+            stage = name;
+            trace(name);
+        },
+        stop() {
+            if (stopped) return;
+            stopped = true;
+            clearTimeout(timer);
+        }
+    };
+}
+
 async function executeBulkAction(selectedActionConfig, modal, isCancelledFunc, observationIds = Array.from(selectedObservations), confirmedSafeMode) {
     const totalObservations = observationIds.length;
     let processedObservations = 0;
@@ -4153,16 +4208,11 @@ async function executeBulkAction(selectedActionConfig, modal, isCancelledFunc, o
     const progressFill = modal.querySelector('.progress-fill');
     if (progressFill) progressFill.style.width = '0%'; // Ensure progress bar exists
 
-    const statusElement = modal.querySelector('#bulk-action-status'); // Ensure status element exists
-    // if (!statusElement) { // This was in previous code, but modal passed in should have it
-    //     statusElement = document.createElement('p');
-    //     statusElement.id = 'bulk-action-status';
-    //     modal.appendChild(statusElement);
-    // }
-
+    const statusElement = modal.querySelector('#bulk-action-status');
+    const startup = statusElement && watchBulkStartup(modal, totalObservations, selectedActionConfig.actions);
 
     try {
-        const preActionStates = await generatePreActionStates(observationIds, checkCancelled, modal, selectedActionConfig.actions);
+        const preActionStates = await generatePreActionStates(observationIds, checkCancelled, modal, selectedActionConfig.actions, startup?.trace);
 
         // Check if cancelled during pre-action state fetch
         if (checkCancelled()) {
@@ -4172,12 +4222,14 @@ async function executeBulkAction(selectedActionConfig, modal, isCancelledFunc, o
 
         debugLog('Pre-action states:', preActionStates);
 
-        const preliminaryUndoRecord = await generatePreliminaryUndoRecord(selectedActionConfig, observationIds, preActionStates);
+        startup?.stage('Preparing undo');
+        const preliminaryUndoRecord = await generatePreliminaryUndoRecord(selectedActionConfig, observationIds, preActionStates, startup?.trace);
         // Prevention check is read-only per obs (subscription / observation GETs
         // when prevent-* options are on, no API calls otherwise). Uses READ concurrency.
+        startup?.stage('Checking follow and review settings');
         const preventionStates = {};
         const preventionChecks = await runWithConcurrency(observationIds, BULK_CONCURRENCY, async (observationId) => {
-            preventionStates[observationId] = await handleFollowAndReviewPrevention(observationId, selectedActionConfig.actions, []);
+            preventionStates[observationId] = await handleFollowAndReviewPrevention(observationId, selectedActionConfig.actions, [], startup?.trace);
         });
         const failedCheck = preventionChecks.find(check => check?.__error);
         if (failedCheck) throw failedCheck.__error;
@@ -4188,6 +4240,7 @@ async function executeBulkAction(selectedActionConfig, modal, isCancelledFunc, o
         // inner loop stays sequential because actions for one obs must run in declared order.
         // Cancellation: workers can't break out of runWithConcurrency, so use a shared flag
         // and let in-flight workers drain.
+        startup?.stage('Running actions');
         let cancelledMidLoop = false;
         await runWithConcurrency(observationIds, BULK_CONCURRENCY, async (observationId) => {
             if (cancelledMidLoop) return;
@@ -4208,6 +4261,7 @@ async function executeBulkAction(selectedActionConfig, modal, isCancelledFunc, o
                 });
                 processedObservations++;
                 if (progressFill) await updateProgressBar(progressFill, (processedObservations / totalObservations) * 100);
+                startup?.stop();
                 if (statusElement) statusElement.textContent = `Processing observation ${processedObservations}/${totalObservations}...`;
                 return;
             }
@@ -4254,7 +4308,7 @@ async function executeBulkAction(selectedActionConfig, modal, isCancelledFunc, o
                         );
                         actionResult.projectId = action.projectId; // Ensure projectId is on the result for summarization
                     } else {
-                        actionResult = await performSingleAction(action, observationId, addedTags, checkedField);
+                        actionResult = await performSingleAction(action, observationId, addedTags, checkedField, startup?.trace);
                     }
                     // Match by position even when several buttons target the same field.
                     const undoActions = undoObservation?.undoActions || [];
@@ -4374,6 +4428,7 @@ async function executeBulkAction(selectedActionConfig, modal, isCancelledFunc, o
 
             processedObservations++;
             if (progressFill) await updateProgressBar(progressFill, (processedObservations / totalObservations) * 100);
+            startup?.stop();
             if (statusElement) statusElement.textContent = `Processing observation ${processedObservations}/${totalObservations}...`;
         }); // End of runWithConcurrency over observationIds
 
@@ -4453,6 +4508,8 @@ async function executeBulkAction(selectedActionConfig, modal, isCancelledFunc, o
         if(statusElement) statusElement.textContent = `Error: ${error.message}`;
         if (modal.parentNode) document.body.removeChild(modal); // ensure progress modal is removed on error too
         throw error;
+    } finally {
+        startup?.stop();
     }
 }
 
@@ -4494,7 +4551,7 @@ function storeUndoRecord(undoRecord) {
 }
 
 
-async function generatePreActionStates(observationIds, checkCancelled, modal, actions = []) {
+async function generatePreActionStates(observationIds, checkCancelled, modal, actions = [], trace) {
     debugLog('=== PRE-ACTION STATES DEBUG START ===');
     debugLog('Fetching pre-action states for', observationIds.length, 'observations');
     const preActionStates = {};
@@ -4536,7 +4593,7 @@ async function generatePreActionStates(observationIds, checkCancelled, modal, ac
 
         try {
             // Fetch all observations in this batch with a single API call
-            const obsData = await makeAPIRequest(`/v2/observations?id=${idsParam}&per_page=${batchSize}&fields=${encodedFields}`);
+            const obsData = await makeAPIRequest(`/v2/observations?id=${idsParam}&per_page=${batchSize}&fields=${encodedFields}`, {}, trace);
 
             // Store each observation's data
             for (const obs of obsData.results) {
@@ -4545,10 +4602,11 @@ async function generatePreActionStates(observationIds, checkCancelled, modal, ac
 
             // Subscription state is only needed for explicit 'follow' actions; skip otherwise.
             if (needsSubscriptions) {
+                trace?.('Reading subscriptions');
                 for (const id of batch) {
                     if (preActionStates[id]) {
                         try {
-                            const subscriptionData = await makeAPIRequest(`/observations/${id}/subscriptions`);
+                            const subscriptionData = await makeAPIRequest(`/observations/${id}/subscriptions`, {}, trace);
                             preActionStates[id].isSubscribed = subscriptionData.results &&
                                 subscriptionData.results.length > 0;
                         } catch (error) {
@@ -4594,7 +4652,7 @@ function generateUniqueId() {
     return Date.now().toString(36) + Math.random().toString(36).substr(2);
 }
 
-async function generatePreliminaryUndoRecord(action, observationIds, preActionStates) {
+async function generatePreliminaryUndoRecord(action, observationIds, preActionStates, trace) {
     debugLog('Generating preliminary undo record for action:', action.name);
     debugLog('Total observation IDs to process:', observationIds.length);
     debugLog('Pre-action states available:', Object.keys(preActionStates).length);
@@ -4606,7 +4664,7 @@ async function generatePreliminaryUndoRecord(action, observationIds, preActionSt
         observations: {}
     };
 
-    const currentUserId = await getCurrentUserId();
+    const currentUserId = await getCurrentUserId(trace);
     debugLog('Current user ID:', currentUserId);
 
     const missingPreActionStates = [];
@@ -5071,8 +5129,8 @@ browserAPI.storage.onChanged.addListener(function(changes, namespace) {
         if (changes.identifyDynamicSizing) {
             applyDynamicSizing(changes.identifyDynamicSizing.newValue !== false);
         }
-        if (identifyPage && changes.identifyPanelHidden) {
-            setBulkOnly(!!changes.identifyPanelHidden.newValue);
+        if (changes.identifyPanelHidden) {
+            setPanelHiddenByDefault(!!changes.identifyPanelHidden.newValue);
         }
 
         if (changes.bulkUiHidden) {
@@ -5491,20 +5549,18 @@ function updateBulkActionButtons() {
         // Either reuse existing toggle or create new one
         const safeModeToggle = existingToggle || createSafeModeToggle();
         buttonWrapper.appendChild(safeModeToggle);
-        if (identifyPage) {
-            const toggle = document.createElement('button');
-            toggle.type = 'button';
-            toggle.id = 'inathelper-bulk-only';
-            toggle.setAttribute('aria-label', 'Bulk only');
-            toggle.title = 'Save whether the action panel starts hidden on Identify. Shift+B toggles it temporarily.';
-            toggle.onclick = () => {
-                setBulkOnly(!bulkOnly);
-                browserAPI.storage.local.set({ identifyPanelHidden: bulkOnly });
-            };
-            renderBulkOnlyToggle(toggle);
-            buttonWrapper.appendChild(toggle);
-        }
-        
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.id = 'inathelper-bulk-only';
+        toggle.setAttribute('aria-label', 'Bulk only');
+        toggle.title = 'Hide the action panel by default on Identify, Explore and individual observations. Shift+B toggles it temporarily.';
+        toggle.onclick = () => {
+            setPanelHiddenByDefault(!panelHiddenByDefault);
+            browserAPI.storage.local.set({ identifyPanelHidden: panelHiddenByDefault });
+        };
+        renderBulkOnlyToggle(toggle);
+        buttonWrapper.appendChild(toggle);
+
         // Add main action buttons
         const selectAllButton = createBulkActionButton('Select All', selectAllObservations);
         const invertSelectionButton = createBulkActionButton('Invert Selection', invertSelection);
@@ -6855,6 +6911,8 @@ function createProgressModal() {
         background: white;
         padding: 20px;
         border-radius: 8px;
+        max-height: 90vh;
+        overflow: auto;
         max-width: 500px;
         width: 90%;
     `;
@@ -6918,7 +6976,7 @@ function createProgressModal() {
 }
 
 
-async function handleFollowAndReviewPrevention(observationId, actions, results) {
+async function handleFollowAndReviewPrevention(observationId, actions, results, trace) {
     // Get prevention settings
     const { preventTaxonFollow, preventFieldFollow, preventTaxonReview } = await new Promise(resolve => 
         browserAPI.storage.local.get(['preventTaxonFollow', 'preventFieldFollow', 'preventTaxonReview'], resolve)
@@ -6948,14 +7006,14 @@ async function handleFollowAndReviewPrevention(observationId, actions, results) 
     let originalReviewState = null;
 
     if (shouldPreventFollow) {
-        const followState = await makeAPIRequest(`/observations/${observationId}/subscriptions`);
+        const followState = await makeAPIRequest(`/observations/${observationId}/subscriptions`, {}, trace);
         originalFollowState = followState.results && 
             followState.results.some(sub => sub.resource_type === "Observation");
         debugLog('Original follow state:', originalFollowState);
     }
 
     if (shouldPreventReview) {
-        const observation = await makeAPIRequest(`/observations/${observationId}`);
+        const observation = await makeAPIRequest(`/observations/${observationId}`, {}, trace);
         originalReviewState = observation.results[0].reviewed_by && 
             observation.results[0].reviewed_by.includes(await getCurrentUserId());
         debugLog('Original review state:', originalReviewState);
