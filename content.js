@@ -92,7 +92,7 @@ async function getCurrentUserId(trace) {
     if (currentUserId) return currentUserId;
     
     try {
-        const response = await makeAPIRequest('/users/me', {}, trace);
+        const response = await makeAPIRequest('/users/me', {}, trace?.request('User lookup'));
         currentUserId = response.results[0].id;
         return currentUserId;
     } catch (error) {
@@ -1471,6 +1471,7 @@ async function addTaxonId(observationId, taxonId, comment = '', disagreement = f
     };
 
     try {
+        const idTrace = trace?.request('ID submission');
         const response = await safeFetch(url, {
             method: 'POST',
             headers: {
@@ -1478,9 +1479,9 @@ async function addTaxonId(observationId, taxonId, comment = '', disagreement = f
                 'Authorization': `Bearer ${jwt}`
             },
             body: JSON.stringify(data)
-        }, trace);
+        }, idTrace);
         const responseData = await response.json();
-        trace?.('ID response decoded');
+        idTrace?.('ID response decoded');
         if (responseData.errors) {
             debugLog('Taxon ID not added:', responseData.errors);
             return { success: false, message: 'Taxon ID not added', data: responseData };
@@ -4134,56 +4135,164 @@ function updateSelectedObservations() {
 
 
 // #84: the UI still says Fetching until the first observation finishes.
-// Keep only fixed event labels and numbers. Never pass URLs, payloads or errors.
+// The comparison is a public read, independent of the authenticated batch.
+// Never replay the original request, use its IDs, or send its credentials.
+async function checkPublicApi(signal) {
+    try {
+        const response = await fetch(API_BASE + '/v2/observations?per_page=1&fields=(id:!t)', {
+            credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store',
+            redirect: 'error', signal
+        });
+        const status = 'HTTP ' + response.status;
+        try {
+            await response.text();
+            return status + ', body received';
+        } catch {
+            return status + ', body incomplete';
+        }
+    } catch {
+        return 'network error before headers';
+    }
+}
+
 function watchBulkStartup(modal, total, actions) {
     const start = performance.now();
-    const events = [];
-    let stage = 'Reading observations';
-    let stopped = false;
+    const startedAt = new Date().toISOString();
+    const prior = apiActivity(start);
     const elapsed = () => Math.round(performance.now() - start);
-    const trace = (event, value) => {
+    const visibility = () => document.visibilityState + ', browser online ' + navigator.onLine;
+    const events = ['0 ms  ' + visibility()];
+    let requestNumber = 0;
+    let omitted = 0;
+    let stage = 'Reading observations';
+    let waitingForHeaders = false;
+    let stopped = false;
+    let outcome = 'Still waiting for first observation';
+    let probe = 'Not run';
+    let controller, probeTimer, refreshTimer, saveTimer;
+    let controls, note, lastSaved;
+    let saving = Promise.resolve();
+
+    function trace(event, value, prefix = '') {
         if (stopped) return;
-        if (events.length === 32) events.shift();
-        events.push(elapsed() + ' ms  ' + event + (Number.isFinite(value) ? ' ' + value : ''));
+        if (event === 'Reading subscriptions') stage = event;
+        if (event === 'Observation batch size') stage = 'Reading observations';
+        if (event === 'attempt') waitingForHeaders = true;
+        if (['HTTP', 'network error', 'aborted'].includes(event)) waitingForHeaders = false;
+        // Preserve the initial read even if many parallel actions follow.
+        if (events.length === 48) {
+            events.splice(16, 1);
+            omitted++;
+        }
+        events.push(elapsed() + ' ms  ' + prefix + event + (Number.isFinite(value) ? ' ' + value : ''));
+        if (controls && !saveTimer) saveTimer = setTimeout(publish, 500);
+    }
+
+    // Only fixed labels from the call sites, never an endpoint or an observation ID.
+    trace.request = label => {
+        if (stopped) return undefined;
+        const prefix = 'R' + (++requestNumber) + ' ' + label + ' | ';
+        return (event, value) => trace(event, value, prefix);
     };
-    const timer = setTimeout(async () => {
-        if (stopped || !modal.isConnected || modal.dataset.cancelled === 'true') return;
+
+    function publish() {
+        // A stale extension context or a changed page must not interrupt a bulk run.
+        try {
+            renderReport();
+        } catch {
+            clearInterval(refreshTimer);
+            if (note) note.textContent = 'Could not update this report.';
+        }
+    }
+
+    function renderReport() {
+        clearTimeout(saveTimer);
+        saveTimer = null;
         const progress = parseFloat(modal.querySelector('.progress-fill')?.style.width);
         const report = [
             'iNatHelper ' + browserAPI.runtime.getManifest().version + ' | Slow bulk startup',
-            new Date().toISOString() + ' | ' + elapsed() + ' ms elapsed',
+            'Started ' + startedAt + ' | ' + elapsed() + ' ms elapsed',
             (isExplorePage() ? 'Explore' : 'Identify') + ' | ' + total + ' observations | ' +
                 (actions.every(a => a.type === 'addTaxonId') ? 'Taxon ID only' : 'Other or combined actions'),
             'Stage: ' + stage + ' | Bar: ' + (Number.isFinite(progress) ? progress + '%' : 'unknown'),
-            'Tab: ' + document.visibilityState + ' | Browser online: ' + navigator.onLine,
-            'Recent events (ms from start, requests can overlap)',
-            ...events
+            'Startup: ' + outcome,
+            'Tab: ' + visibility(),
+            'Extension API in this tab, 60s before start: ' + prior,
+            'Public API comparison: ' + probe,
+            'Events (ms from start, requests can overlap)',
+            ...events.slice(0, 16),
+            ...(omitted ? [omitted + ' intervening events omitted'] : []),
+            ...events.slice(16)
         ].join('\n');
-        const notice = document.createElement('div');
-        const note = document.createElement('p');
-        note.setAttribute('role', 'status');
-        note.textContent = 'This batch is taking longer than usual. It is still running. You can copy this report to share with the developer.';
-        const controls = document.createElement('div');
         showBulkReport(controls, report);
-        notice.append(note, controls);
-        modal.querySelector('#bulk-action-status').after(notice);
-        try {
-            await browserAPI.storage.local.set({ lastBulkStartupReport: report });
-            note.textContent += ' A copy is in Options under Report an Issue.';
-        } catch {
-            note.textContent += ' Local storage failed. Copy the report here.';
-        }
+        // Serialize updates. Respect deletion or replacement by a newer report.
+        saving = saving.then(async () => {
+            const local = browserAPI.storage.local;
+            if (lastSaved && (await local.get('lastBulkStartupReport')).lastBulkStartupReport !== lastSaved) {
+                note.textContent = 'This report is no longer saved. Copy it here if needed.';
+                return;
+            }
+            await local.set({ lastBulkStartupReport: report });
+            lastSaved = report;
+            note.textContent = stopped ? 'Updated report saved in Options under Report an Issue.' :
+                'This batch is still running. The report updates here and in Options under Report an Issue.';
+        }).catch(() => {
+            note.textContent = 'Local storage failed. Copy the report here.';
+        });
+    }
+
+    function startComparison() {
+        const sent = elapsed();
+        controller = new AbortController();
+        probe = 'Pending at ' + sent + ' ms';
+        probeTimer = setTimeout(() => controller.abort(), 10000);
+        checkPublicApi(controller.signal).then(result => {
+            if (stopped) return;
+            clearTimeout(probeTimer);
+            probe = (controller.signal.aborted ? 'Timed out' : result) +
+                ' in ' + (elapsed() - sent) + ' ms (started at ' + sent + ' ms)';
+            publish();
+        });
+    }
+
+    const onChange = () => trace(visibility());
+    document.addEventListener('visibilitychange', onChange);
+    window.addEventListener('online', onChange);
+    window.addEventListener('offline', onChange);
+    const timer = setTimeout(() => {
+        if (stopped || !modal.isConnected || modal.dataset.cancelled === 'true') return;
+        note = document.createElement('p');
+        note.setAttribute('role', 'status');
+        controls = document.createElement('div');
+        modal.querySelector('#bulk-action-status').after(note, controls);
+        if (stage === 'Reading observations' && waitingForHeaders && navigator.onLine) startComparison();
+        trace('30s threshold, ' + stage);
+        publish();
+        refreshTimer = setInterval(publish, 60000);
     }, 30000);
+
     return {
         trace,
         stage(name) {
             stage = name;
             trace(name);
         },
-        stop() {
+        stop(reason = 'Ended before first observation') {
             if (stopped) return;
             stopped = true;
             clearTimeout(timer);
+            clearInterval(refreshTimer);
+            clearTimeout(probeTimer);
+            document.removeEventListener('visibilitychange', onChange);
+            window.removeEventListener('online', onChange);
+            window.removeEventListener('offline', onChange);
+            if (!controls) return;
+            if (controller && probe.startsWith('Pending')) {
+                controller.abort();
+                probe = 'Stopped when startup ended';
+            }
+            outcome = modal.dataset.cancelled === 'true' ? 'Cancellation requested' : reason;
+            publish();
         }
     };
 }
@@ -4261,7 +4370,7 @@ async function executeBulkAction(selectedActionConfig, modal, isCancelledFunc, o
                 });
                 processedObservations++;
                 if (progressFill) await updateProgressBar(progressFill, (processedObservations / totalObservations) * 100);
-                startup?.stop();
+                startup?.stop('First observation skipped, read failed');
                 if (statusElement) statusElement.textContent = `Processing observation ${processedObservations}/${totalObservations}...`;
                 return;
             }
@@ -4428,7 +4537,7 @@ async function executeBulkAction(selectedActionConfig, modal, isCancelledFunc, o
 
             processedObservations++;
             if (progressFill) await updateProgressBar(progressFill, (processedObservations / totalObservations) * 100);
-            startup?.stop();
+            startup?.stop('First observation processed');
             if (statusElement) statusElement.textContent = `Processing observation ${processedObservations}/${totalObservations}...`;
         }); // End of runWithConcurrency over observationIds
 
@@ -4504,6 +4613,7 @@ async function executeBulkAction(selectedActionConfig, modal, isCancelledFunc, o
 
         return { results: allActionResults, skippedObservations: skippedObservationsDueToSafeMode, overwrittenValues, errorMessages };
     } catch (error) {
+        startup?.stop('Bulk execution error');
         console.error('Error in bulk action execution:', error);
         if(statusElement) statusElement.textContent = `Error: ${error.message}`;
         if (modal.parentNode) document.body.removeChild(modal); // ensure progress modal is removed on error too
@@ -4593,8 +4703,10 @@ async function generatePreActionStates(observationIds, checkCancelled, modal, ac
 
         try {
             // Fetch all observations in this batch with a single API call
-            const obsData = await makeAPIRequest(`/v2/observations?id=${idsParam}&per_page=${batchSize}&fields=${encodedFields}`, {}, trace);
+            trace?.('Observation batch size', batch.length);
+            const obsData = await makeAPIRequest(`/v2/observations?id=${idsParam}&per_page=${batchSize}&fields=${encodedFields}`, {}, trace?.request('Observation read'));
 
+            trace?.('Observations returned', obsData?.results?.length);
             // Store each observation's data
             for (const obs of obsData.results) {
                 preActionStates[obs.id] = obs;
@@ -4606,7 +4718,7 @@ async function generatePreActionStates(observationIds, checkCancelled, modal, ac
                 for (const id of batch) {
                     if (preActionStates[id]) {
                         try {
-                            const subscriptionData = await makeAPIRequest(`/observations/${id}/subscriptions`, {}, trace);
+                            const subscriptionData = await makeAPIRequest(`/observations/${id}/subscriptions`, {}, trace?.request('Follow lookup'));
                             preActionStates[id].isSubscribed = subscriptionData.results &&
                                 subscriptionData.results.length > 0;
                         } catch (error) {
@@ -4625,6 +4737,7 @@ async function generatePreActionStates(observationIds, checkCancelled, modal, ac
                 failedFetches.push(...missingIds);
             }
         } catch (error) {
+            trace?.('Observation batch failed');
             console.warn(`Pre-action fetch: failed to fetch batch starting at ${batch[0]}:`, error);
             failedFetches.push(...batch);
         }
@@ -7006,14 +7119,14 @@ async function handleFollowAndReviewPrevention(observationId, actions, results, 
     let originalReviewState = null;
 
     if (shouldPreventFollow) {
-        const followState = await makeAPIRequest(`/observations/${observationId}/subscriptions`, {}, trace);
+        const followState = await makeAPIRequest(`/observations/${observationId}/subscriptions`, {}, trace?.request('Follow lookup'));
         originalFollowState = followState.results && 
             followState.results.some(sub => sub.resource_type === "Observation");
         debugLog('Original follow state:', originalFollowState);
     }
 
     if (shouldPreventReview) {
-        const observation = await makeAPIRequest(`/observations/${observationId}`, {}, trace);
+        const observation = await makeAPIRequest(`/observations/${observationId}`, {}, trace?.request('Review lookup'));
         originalReviewState = observation.results[0].reviewed_by && 
             observation.results[0].reviewed_by.includes(await getCurrentUserId());
         debugLog('Original review state:', originalReviewState);

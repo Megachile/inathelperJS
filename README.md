@@ -27,7 +27,7 @@ On an individual observation page or in an open Identify observation, choose **S
 
 ### Bulk actions on Identify and Explore
 
-If the progress window still says **Fetching observation data** after 30 seconds, use **Copy diagnostic report** in that window. The batch continues running. The latest snapshot is also available in **Options > Report an Issue or Suggest a Feature**, even after a reload. You can review, copy or delete it there. The extension never sends it automatically.
+If the progress window still says **Fetching observation data** after 30 seconds, use **Copy diagnostic report** in that window. The batch continues running. If the initial observation request is still waiting for a response, the extension makes one public API check without credentials or observation IDs. The report updates as startup progresses. For the most complete report, copy it after processing starts or the run ends. The latest report is also available in **Options > Report an Issue or Suggest a Feature**, even after a reload. You can review, copy or delete it there. The extension never sends it automatically.
 
 1. Choose **Enable Bulk Action Mode** (Alt+M) on either grid. Explore also supports its list and map sidebar.
 2. Click observations or Shift-click a range. **Select All** includes all loaded results in the active view, including those scrolled out of sight. Ctrl/Cmd-click preserves normal link behavior.

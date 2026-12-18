@@ -1,6 +1,6 @@
 # Privacy Policy — iNaturalist Metadata Tool
 
-**Effective date:** 2026-12-17
+**Effective date:** 2026-12-18
 
 This is the privacy policy for the **iNaturalist Metadata Tool** browser extension (the "Extension"). It's deliberately short because the Extension is built so that there is very little to disclose.
 
@@ -13,7 +13,7 @@ Your settings and action history stay in your browser. The Extension sends your 
 **Stored on your device only (via `browser.storage.local`):**
 - Your button configurations, keyboard shortcuts, configuration sets, personal-list selections, and similar settings you create on the Extension's options page.
 - Your bulk action and undo records, the last iNaturalist Network site you used, and a cached copy of your iNaturalist API token.
-- The latest slow bulk startup report, if one occurs. It includes timing, page type, batch size, whether actions are taxon IDs only, extension version, tab visibility, browser connectivity and diagnostic events such as HTTP status codes and retry delays. It excludes observation IDs, URLs, credentials and request or response contents. Delete it in Options under Report an Issue. Sharing is manual.
+- The latest slow bulk startup report, if one occurs. It includes recent API request counts in this tab, the outcome of a public API connectivity check when applicable, timing, page type, batch size, whether actions are taxon IDs only, extension version, tab visibility, browser connectivity and diagnostic events such as HTTP status codes and retry delays. It excludes observation IDs, URLs, credentials and request or response contents. Delete it in Options under Report an Issue. Sharing is manual.
 
 Uninstalling the Extension or clearing its storage removes this local data.
 
@@ -25,6 +25,9 @@ Uninstalling the Extension or clearing its storage removes this local data.
 **The "Report an Issue" form (optional):**
 - When you fill out the form on the options page and click submit, the Extension opens a new browser tab with a **pre-filled GitHub issue URL**. You then review and submit (or not) on GitHub's own page.
 - The Extension does not POST anything itself. If you do submit the issue, the act of submitting and your association with that issue is handled entirely by GitHub under your own account and GitHub's privacy policy.
+
+**Diagnostic connectivity check:**
+- If the initial observation request is still waiting for a response after 30 seconds, the Extension can make one public read from the iNaturalist API to check its availability. This request omits credentials, cookies, the referring URL and your observation IDs. It does not transmit the diagnostic report.
 
 **Map tiles:** The URL generator loads map images from CARTO. Like other image requests, these include your IP address and the coordinates of the requested map tiles.
 

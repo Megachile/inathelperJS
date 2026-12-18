@@ -1479,6 +1479,12 @@ function createProgressBar() {
 
 // Shared by the progress dialog and Options. Never copy anything automatically.
 function showBulkReport(container, report) {
+    const existing = container.querySelector('textarea');
+    if (existing) {
+        existing.value = report;
+        container.querySelector('button').textContent = 'Copy diagnostic report';
+        return;
+    }
     container.replaceChildren();
     const copy = document.createElement('button');
     copy.type = 'button';
@@ -1491,7 +1497,7 @@ function showBulkReport(container, report) {
     text.value = report;
     copy.onclick = async () => {
         try {
-            await navigator.clipboard.writeText(report);
+            await navigator.clipboard.writeText(text.value);
             copy.textContent = 'Report copied';
         } catch {
             text.focus();
@@ -1510,6 +1516,34 @@ async function updateProgressBar(progressFill, progress) {
             requestAnimationFrame(resolve);
         });
     });
+}
+
+// In-memory, per-tab pressure on the API. Keep no URLs, headers or bodies.
+const recentApiAttempts = [];
+function apiActivity(now) {
+    const recent = recentApiAttempts.filter(item => now - item.start < 60000);
+    const count = status => recent.filter(item => item.status === status).length;
+    return 'attempts ' + recent.length + (recent.length === 512 ? '+' : '') +
+        ', HTTP 429 count ' + count(429) + ', network errors ' + count('failed') +
+        ', awaiting headers ' + count('waiting');
+}
+
+async function fetchApiAttempt(url, options, trace, number) {
+    const item = {start: performance.now(), status: 'waiting'};
+    recentApiAttempts.push(item);
+    if (recentApiAttempts.length > 512) recentApiAttempts.shift();
+    trace?.('attempt', number);
+    try {
+        const response = await fetch(url, options);
+        item.status = response.status;
+        trace?.('HTTP', response.status);
+        trace?.('time to headers ms', Math.round(performance.now() - item.start));
+        return response;
+    } catch (error) {
+        item.status = 'failed';
+        trace?.(error?.name === 'AbortError' ? 'aborted' : 'network error');
+        throw error;
+    }
 }
 
 async function makeAPIRequest(endpoint, options = {}, trace) {
@@ -1542,11 +1576,8 @@ async function makeAPIRequest(endpoint, options = {}, trace) {
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
         let response;
         try {
-            trace?.('attempt', attempt + 1);
-            response = await fetch(fullUrl, fetchOptions);
-            trace?.('HTTP', response.status);
+            response = await fetchApiAttempt(fullUrl, fetchOptions, trace, attempt + 1);
         } catch (networkError) {
-            trace?.('network error');
             // TypeError → DNS failure, offline, CORS preflight failure, etc.
             if (attempt < maxRetries) {
                 const delay = baseDelay * Math.pow(2, attempt);
@@ -1570,7 +1601,7 @@ async function makeAPIRequest(endpoint, options = {}, trace) {
         }
 
         const responseText = await response.text();
-        trace?.('body received');
+        trace?.('body received, characters', responseText.length);
         if (!response.ok) {
             const error = new Error(`HTTP error! status: ${response.status}, body: ${responseText}`);
             error.status = response.status;
@@ -1730,11 +1761,8 @@ async function safeFetch(url, options = {}, trace) {
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
         let response;
         try {
-            trace?.('attempt', attempt + 1);
-            response = await fetch(url, fetchOptions);
-            trace?.('HTTP', response.status);
+            response = await fetchApiAttempt(url, fetchOptions, trace, attempt + 1);
         } catch (networkError) {
-            trace?.('network error');
             if (attempt < maxRetries) {
                 const delay = baseDelay * Math.pow(2, attempt);
                 trace?.('network retry ms', delay);

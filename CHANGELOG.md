@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.6.4] - 2026-12-18
+
+### Changed
+- Slow bulk startup reports now track recent API activity, connectivity changes and the outcome of the initial read. A single public API check compares response times when the batch is still waiting for headers after 30 seconds (#84).
+
 ## [3.6.3] - 2026-12-17
 
 ### Added
@@ -307,7 +312,8 @@ First tagged release as a standalone repository. The tool itself — previously 
 
 Initial port of the existing tool from the Phenology repo into its own standalone repository. Used in unpacked / dev-install form by existing users while release-prep work was completed for 3.1.
 
-[Unreleased]: https://github.com/Megachile/inathelperJS/compare/v3.6.3...HEAD
+[Unreleased]: https://github.com/Megachile/inathelperJS/compare/v3.6.4...HEAD
+[3.6.4]: https://github.com/Megachile/inathelperJS/releases/tag/v3.6.4
 [3.6.3]: https://github.com/Megachile/inathelperJS/releases/tag/v3.6.3
 [3.6.2]: https://github.com/Megachile/inathelperJS/releases/tag/v3.6.2
 [3.6.1]: https://github.com/Megachile/inathelperJS/releases/tag/v3.6.1
